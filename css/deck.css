@@ -1,0 +1,837 @@
+/* CV-08 飞行甲板 · 控制台风格
+ * 纯 CSS，无图片/外链/渐变；圆角 ≤ 4px。
+ * 可见性原则：正文对比度 ≥ 4.5:1；同一层级的字号只有一档；状态色只用于状态。
+ */
+:root {
+  /* 背景分三层：页面 < 面板 < 抬升面板，保证卡片边界可见 */
+  --bg: #0a0f13;
+  --panel: #151d23;
+  --panel-2: #1b252c;
+  --panel-3: #22303a;
+
+  /* 分隔线：普通分隔与重点分隔 */
+  --line: #2f4048;
+  --line-2: #43585f;
+
+  /* 文字：主 / 次 / 弱。弱也保证可读，不用来承载关键信息 */
+  --ink: #eef4f6;
+  --ink-2: #c3d0d6;
+  --ink-3: #93a5ad;
+
+  /* 状态色：提亮一档，深色底上才跳得出来 */
+  --amber: #e9b64f;
+  --amber-2: #f6cd77;
+  --green: #85c98d;
+  --red: #e5715a;
+  --blue: #7cb6d2;
+
+  --sea: #081318;
+  --deck: #263238;
+  --mono: "Cascadia Mono", "Consolas", "SFMono-Regular", monospace;
+  --ui: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html, body {
+  height: 100%;
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--ui);
+  font-size: 15px;
+  line-height: 1.5;
+  overflow: hidden;
+}
+
+#app {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* ---------- 顶栏 ---------- */
+#topbar {
+  height: 56px;
+  flex: 0 0 56px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 0 16px;
+  background: #0d141a;
+  border-bottom: 1px solid var(--line-2);
+  min-width: 0;
+}
+.brand { display: flex; align-items: baseline; gap: 9px; white-space: nowrap; }
+.brand-ship {
+  font-family: var(--mono);
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  color: var(--amber-2);
+}
+.brand-sub { font-size: 11px; letter-spacing: .12em; color: var(--ink-3); }
+.mission {
+  display: flex; align-items: center; gap: 9px;
+  padding: 0 14px;
+  border-left: 1px solid var(--line-2);
+  white-space: nowrap;
+}
+#mission-no {
+  font-family: var(--mono); font-size: 12px; font-weight: 600;
+  color: var(--amber); letter-spacing: .08em;
+}
+#mission-name { font-size: 14px; color: var(--ink-2); letter-spacing: .03em; }
+.clock {
+  font-family: var(--mono);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink);
+  letter-spacing: .06em;
+  margin-left: auto;
+  white-space: nowrap;
+}
+.top-actions { display: flex; align-items: center; gap: 8px; }
+.fps { font-family: var(--mono); font-size: 11px; color: var(--ink-3); width: 54px; text-align: right; }
+
+.btn, .sel {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  letter-spacing: .04em;
+  color: var(--ink-2);
+  background: var(--panel-2);
+  border: 1px solid var(--line-2);
+  border-radius: 3px;
+  padding: 7px 11px;
+  cursor: pointer;
+}
+.btn:hover, .sel:hover { border-color: var(--amber); color: var(--ink); background: var(--panel-3); }
+.btn.on { background: var(--amber); border-color: var(--amber); color: #17120a; font-weight: 700; }
+.btn.primary { background: var(--amber); border-color: var(--amber); color: #17120a; font-weight: 700; }
+.btn.primary:hover { background: var(--amber-2); }
+.btn:disabled { opacity: .38; cursor: not-allowed; }
+.btn.primary:disabled {
+  background: #2a2a22; border-color: #4a4a3a; color: #8c8670;
+  opacity: 1; font-weight: 400;
+}
+.btn.small { padding: 6px 9px; font-size: 11.5px; }
+.sel { padding: 6px 7px; }
+
+/* a 要自己补成按钮：锚点默认是 inline、带下划线、不吃 padding 的垂直方向 */
+a.btn { display: inline-flex; align-items: center; text-decoration: none; }
+a.btn:hover { border-color: var(--amber); color: var(--ink); background: var(--panel-3); }
+
+/* ---------- 主体三栏 ---------- */
+#body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 330px minmax(0, 1fr) 352px;
+  gap: 10px;
+  padding: 10px;
+}
+
+#left {
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 2px;
+}
+
+/* 右栏只留两块：遥测 / 选中飞机。
+   报警已经挪到左栏——1366×800 下右栏总共就 405 px，遥测占 180、报警占 80，
+   选中卡被压到 125 px，信息区只剩 40 px（燃油和挂弹条要滚动才看得见），
+   12 个操作按钮直接排到折叠线以外，点不到。腾出报警这一块之后，
+   选中卡能拿到 200 px 上下，信息区和按钮一次全露出来。 */
+#right {
+  min-height: 0;
+  overflow: hidden;
+  display: grid;
+  /* 只写 rows 不写 columns 时，隐式列按内容的 max-content 撑开：
+     1180 断点下右栏列宽 300，三块面板却被撑到 377，按钮直接裁到窗口外。
+     所以列必须显式钉成 minmax(0,1fr)，让面板能被压窄。 */
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 8px;
+  padding-right: 2px;
+}
+#left > *, #right > * { min-width: 0; }
+/* 选中飞机做成「上滚下钉」：只有信息区滚动，按钮组和提示钉在面板底部。
+   右栏可用高度约 500 px，遥测占 254，报警占 82，剩下的全给这里；
+   按钮跟着滚动会把「放飞」挤到折叠线以下，那正是上一版的问题。 */
+#panel-select { display: flex; flex-direction: column; min-height: 0; }
+#panel-select .panel-head { flex: 0 0 auto; }
+#panel-select .sel-scroll { flex: 1 1 auto; min-height: 40px; overflow-y: auto; overflow-x: hidden; }
+#panel-select .sel-ops { flex: 0 0 auto; }
+#panel-select .sel-ops[hidden] { display: none; }
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 10px 11px;
+}
+.panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: .1em;
+  color: var(--ink-3);
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 7px;
+  margin-bottom: 9px;
+}
+.panel-sub {
+  margin: 14px 0 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: .1em;
+  color: var(--ink-3);
+}
+
+h1 { font-size: 24px; margin: 3px 0 3px; letter-spacing: .01em; color: var(--ink); }
+#task-subtitle { margin: 0 0 9px; color: var(--ink-2); font-size: 14px; }
+.brief-meta {
+  display: flex; gap: 12px; flex-wrap: wrap;
+  font-family: var(--mono); font-size: 11.5px; color: var(--ink-3);
+}
+.brief-meta b { color: var(--amber); font-weight: 600; }
+.brief-desc { margin: 9px 0 0; line-height: 1.6; color: var(--ink-2); font-size: 14px; }
+
+.task-steps { list-style: none; padding: 0; margin: 0; }
+.task-steps li {
+  display: flex; gap: 9px; align-items: flex-start;
+  padding: 6px 0; border-bottom: 1px dashed #263640;
+  color: var(--ink-2); font-size: 13.5px; line-height: 1.4;
+}
+.task-steps li:last-child { border-bottom: 0; }
+.task-steps .tick {
+  flex: 0 0 17px; height: 17px; margin-top: 1px;
+  border: 1px solid var(--line-2); border-radius: 2px;
+  font-family: var(--mono); font-size: 10px; line-height: 16px; text-align: center;
+  color: var(--ink-3);
+}
+.task-steps li.done .tick {
+  border-color: var(--green); color: #101a12; background: var(--green); font-weight: 700;
+}
+.task-steps li.done .t-text { color: var(--ink-3); text-decoration: line-through; }
+.task-steps .t-sub { display: block; font-family: var(--mono); font-size: 11px; color: var(--ink-3); margin-top: 2px; }
+.goal-hint {
+  margin: 9px 0 0; padding: 7px 9px;
+  border-left: 3px solid var(--amber);
+  background: #1d1a10; color: var(--amber-2); font-size: 13px; line-height: 1.5;
+}
+.teach, .quiz { margin: 0; color: var(--ink-2); font-size: 13.5px; line-height: 1.6; }
+.quiz { color: var(--ink); }
+.answer {
+  margin: 7px 0 0; padding: 7px 9px;
+  border: 1px solid var(--line); border-left: 3px solid var(--green);
+  color: var(--green); font-size: 12.5px; line-height: 1.55;
+}
+
+.runs-list { display: flex; flex-direction: column; gap: 4px; }
+.runs-row {
+  display: grid; grid-template-columns: 44px 1fr 52px;
+  gap: 7px; padding: 5px 7px; border: 1px solid var(--line);
+  font-family: var(--mono); font-size: 11px; color: var(--ink-2);
+}
+.runs-row b { color: var(--amber); font-weight: 600; }
+.empty { color: var(--ink-3); font-size: 12.5px; line-height: 1.55; margin: 2px 0; }
+
+/* ---------- 中栏 ---------- */
+#center { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+#scene-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: var(--sea);
+  border: 1px solid var(--line-2);
+  border-radius: 3px;
+  overflow: hidden;
+}
+#scene { display: block; width: 100%; height: 100%; }
+#view-label {
+  position: absolute; top: 9px; left: 11px;
+  font-family: var(--mono); font-size: 11.5px; letter-spacing: .08em;
+  color: #b6c8d0; pointer-events: none;
+}
+#op-hint {
+  position: absolute; left: 11px; bottom: 9px;
+  font-family: var(--mono); font-size: 11.5px; letter-spacing: .02em;
+  color: var(--ink-2);
+  background: rgba(8,14,18,.78);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  padding: 3px 7px;
+  pointer-events: none;
+}
+#deck-strip {
+  flex: 0 0 auto;
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  padding: 7px 2px 0;
+  font-family: var(--mono); font-size: 11.5px; color: var(--ink-2);
+}
+#deck-strip i {
+  display: inline-block; width: 11px; height: 11px; margin-right: 5px;
+  vertical-align: -1px; border: 1px solid;
+}
+.k-fuel { background: #2f4a56; border-color: #8cc4d4; }
+.k-arm { background: #4a3f24; border-color: #e0b968; }
+.k-cat { background: #3d2a24; border-color: #e0957a; }
+.k-elev { background: #2d3a2d; border-color: #9ad2a0; }
+.k-blast { background: #4a2520; border-color: #e5715a; }
+.k-recover { background: #3a3320; border-color: var(--amber); }
+.btn[hidden] { display: none; }
+span[hidden] { display: none; }
+
+/* 夜间灯光条：贴在甲板图下方、图例上面。灯光是整块甲板的属性，
+   不属于任何一架飞机，所以不做进右栏选中卡。 */
+#light-bar {
+  flex: 0 0 auto;
+  display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+  margin-top: 8px; padding: 7px 9px;
+  background: var(--panel); border: 1px solid var(--line); border-left: 2px solid var(--line-2);
+  font-family: var(--mono); font-size: 11.5px; color: var(--ink-3);
+}
+#light-bar[hidden] { display: none; }
+#light-bar .lb-cap { color: var(--ink-2); letter-spacing: .04em; margin-right: 3px; }
+#light-bar .lb-sep { width: 1px; height: 15px; background: var(--line-2); margin: 0 3px; }
+#light-bar .lb-state {
+  margin-left: auto; padding: 3px 8px; border-left: 2px solid currentColor;
+  color: var(--ink-2); background: rgba(255,255,255,.03);
+}
+#light-bar .lb-state.on { color: var(--green); }
+#light-bar .lb-state.warn { color: var(--amber); }
+#light-bar .lb-state.bad { color: var(--red); }
+#light-bar .btn.on { background: var(--amber); border-color: var(--amber-2); color: #14100a; }
+
+/* 波次条：和灯光条同一行位置、同一套观感。窗口是整关的时间骨架，
+   不是某一架飞机的属性，所以也不进右栏选中卡。 */
+#wave-bar {
+  flex: 0 0 auto;
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin-top: 8px; padding: 7px 9px;
+  background: var(--panel); border: 1px solid var(--line); border-left: 2px solid var(--line-2);
+  font-family: var(--mono); font-size: 11.5px; color: var(--ink-3);
+}
+#wave-bar[hidden] { display: none; }
+#wave-bar .lb-cap { color: var(--ink-2); letter-spacing: .04em; margin-right: 3px; }
+/* 格子由 JS 按本关 waves 条数生成：两波、三波、还是带前置依赖的波次，
+   都是同一段代码。所以这里只给容器排布，不写死第几格。 */
+#wave-bar .wave-slots { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+#wave-bar .wv { display: flex; align-items: center; gap: 5px; }
+#wave-bar .wv[hidden] { display: none; }
+#wave-bar .wv b { color: var(--ink-2); font-weight: 600; }
+#wave-bar .wv .wv-need { color: var(--ink-3); }
+#wave-bar .wv-dot { width: 7px; height: 7px; border: 1px solid var(--line-2); background: #16232a; }
+#wave-bar .wv.wait .wv-dot { border-color: var(--line-2); background: #16232a; }
+#wave-bar .wv.open .wv-dot { border-color: var(--amber); background: var(--amber); }
+#wave-bar .wv.open b { color: var(--amber); }
+#wave-bar .wv.done .wv-dot { border-color: var(--green); background: var(--green); }
+#wave-bar .wv.done b { color: var(--green); }
+#wave-bar .wv.failed .wv-dot { border-color: var(--red); background: var(--red); }
+#wave-bar .wv.failed b { color: var(--red); }
+/* 前置依赖没达标的波次：门还没开，用虚线点表示「在等前面那一波」 */
+#wave-bar .wv.blocked .wv-dot { border-style: dashed; border-color: var(--line-2); background: transparent; }
+#wave-bar .wv.blocked b { color: var(--ink-3); }
+#wave-bar .lb-state {
+  margin-left: auto; padding: 3px 8px; border-left: 2px solid currentColor;
+  color: var(--ink-2); background: rgba(255,255,255,.03);
+}
+#wave-bar .lb-state.on { color: var(--green); }
+#wave-bar .lb-state.warn { color: var(--amber); }
+#wave-bar .lb-state.bad { color: var(--red); }
+
+/* 损管条：五格火点。起火=红、有队伍前往/灭火=琥珀、已扑灭=灰。
+   和灯光条、波次条同一行位置同一套观感：火是整块甲板的公共状态。 */
+#fire-bar {
+  flex: 0 0 auto;
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  margin-top: 8px; padding: 7px 9px;
+  background: var(--panel); border: 1px solid var(--line); border-left: 2px solid var(--line-2);
+  font-family: var(--mono); font-size: 11.5px; color: var(--ink-3);
+}
+#fire-bar[hidden] { display: none; }
+#fire-bar .lb-cap { color: var(--ink-2); letter-spacing: .04em; margin-right: 3px; }
+#fire-bar .fire-btn {
+  padding: 4px 7px; font-size: 11px; letter-spacing: .02em;
+  border-left-width: 3px; border-left-style: solid; border-left-color: var(--line-2);
+}
+#fire-bar .fire-btn.idle { color: var(--ink-3); }
+#fire-bar .fire-btn.burn {
+  color: #f6b0a2; border-color: rgba(229,113,90,.55); border-left-color: var(--red);
+  background: rgba(229,113,90,.12);
+}
+#fire-bar .fire-btn.work {
+  color: var(--amber-2); border-color: rgba(233,182,79,.55); border-left-color: var(--amber);
+  background: rgba(233,182,79,.10);
+}
+#fire-bar .fire-btn.out {
+  color: var(--ink-3); border-color: var(--line); border-left-color: var(--line-2);
+  background: transparent; opacity: .72;
+}
+#fire-bar .lb-state {
+  margin-left: auto; padding: 3px 8px; border-left: 2px solid currentColor;
+  color: var(--ink-2); background: rgba(255,255,255,.03);
+}
+#fire-bar .lb-state.on { color: var(--green); }
+#fire-bar .lb-state.warn { color: var(--amber); }
+#fire-bar .lb-state.bad { color: var(--red); }
+
+/* ---------- 右栏 ---------- */
+.tel-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.tel-cell {
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--line-2);
+  padding: 6px 8px;
+  display: flex; flex-direction: column; gap: 3px;
+  background: var(--panel-2);
+}
+.tel-k {
+  font-family: var(--mono); font-size: 11px; color: var(--ink-3);
+  letter-spacing: .04em;
+}
+.tel-v {
+  font-family: var(--mono); font-size: 21px; font-weight: 700;
+  color: var(--ink); letter-spacing: .02em; line-height: 1.15;
+}
+.tel-cell.warn { border-left-color: var(--amber); }
+.tel-cell.warn .tel-v { color: var(--amber-2); }
+.tel-cell.bad { border-left-color: var(--red); }
+.tel-cell.bad .tel-v { color: #f2a294; }
+/* 宽屏把四个数排成一行：遥测少占一行 60 px，选中卡的信息区才装得下燃油和挂弹。
+   右栏总高只有 500 px 上下，这一行就是「放飞」按钮能不能留在屏内的关键。
+   必须写在 .tel-v / .tel-cell 基础规则之后，否则优先级打不过、行数不变。 */
+@media (min-width: 1181px) {
+  .tel-grid { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .tel-cell { padding: 5px 7px; gap: 2px; }
+  .tel-v { font-size: 18px; }
+  .tel-k { font-size: 10.5px; letter-spacing: .02em; }
+}
+.tel-more {
+  display: flex; gap: 16px; flex-wrap: wrap; margin-top: 9px;
+  font-family: var(--mono); font-size: 12px; color: var(--ink-3);
+}
+.tel-more b { color: var(--ink-2); font-weight: 600; }
+
+/* 状态横幅：把“现在最该看的一件事”固定在右栏顶部 */
+.banner {
+  display: flex; align-items: center; gap: 9px;
+  margin-bottom: 9px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-2);
+  border-left: 4px solid var(--ink-3);
+  background: var(--panel-2);
+  font-size: 13.5px;
+  color: var(--ink);
+  line-height: 1.45;
+}
+.banner .dot {
+  flex: 0 0 9px; width: 9px; height: 9px;
+  background: var(--ink-3); border-radius: 2px;
+}
+.banner.good { border-left-color: var(--green); background: #16211a; }
+.banner.good .dot { background: var(--green); }
+.banner.warn { border-left-color: var(--amber); background: #211d12; color: var(--amber-2); }
+.banner.warn .dot { background: var(--amber); }
+.banner.bad { border-left-color: var(--red); background: #231514; color: #f2a294; }
+.banner.bad .dot { background: var(--red); }
+
+/* 出动/回收进度紧跟在「启动程序」后面：它读的就是那几步的完成度，
+   放在右栏会把选中卡和报警挤到折叠线以下 */
+.instr-stack {
+  margin-top: 11px;
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
+}
+/* 六架飞机排成两列三行：右栏竖向空间有限，一行一架会把下面的选中卡挤出屏幕 */
+.instr-bars {
+  display: grid; grid-template-columns: 1fr 1fr;
+  gap: 5px 10px;
+}
+.instr-row {
+  display: grid; grid-template-columns: 50px 1fr 32px;
+  gap: 6px; align-items: center;
+  font-family: var(--mono); font-size: 10.5px; color: var(--ink-2);
+  white-space: nowrap;
+}
+.instr-row .iv { height: 7px; background: #16232a; border: 1px solid var(--line-2); }
+.instr-row .iv i { display: block; height: 100%; width: 0; background: var(--ink-3); }
+.instr-row .iv.good i { background: var(--green); }
+.instr-row .iv.warn i { background: var(--amber); }
+.instr-row .iv.bad i { background: var(--red); }
+.instr-row .ii-state { color: var(--ink-3); text-align: right; }
+.instr-row .ii-state.on { color: var(--ink); font-weight: 600; }
+.instr-cap { font-family: var(--mono); font-size: 11px; color: var(--ink-3); margin-top: 6px; }
+
+.sel-title { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.sel-title b {
+  font-family: var(--mono); font-size: 17px; font-weight: 700;
+  color: var(--amber-2); letter-spacing: .04em;
+}
+.sel-title span { font-family: var(--mono); font-size: 11px; color: var(--ink-3); }
+/* 选中卡的信息区必须在 101 px 里装下（C05/C07 的遥测多一行波次，右栏只剩这些）：
+   标题 26 + 状态 26 + 两条 bar 40 + 两处 margin 9 = 101，改动任何一项都要重新量 */
+.sel-state {
+  margin: 3px 0 5px; font-size: 13.5px; color: var(--green);
+  padding: 2px 8px; border-left: 3px solid currentColor; background: rgba(255,255,255,.03);
+}
+.sel-bars { display: flex; flex-direction: column; gap: 6px; }
+.bar-row {
+  display: grid; grid-template-columns: 40px 1fr 46px; gap: 7px; align-items: center;
+  font-family: var(--mono); font-size: 12px; color: var(--ink-3);
+}
+.bar-row b { color: var(--ink); text-align: right; font-weight: 600; }
+.bar { height: 9px; background: #16232a; border: 1px solid var(--line-2); }
+.bar i { display: block; height: 100%; width: 15%; background: var(--amber); }
+.ord { display: flex; gap: 4px; height: 9px; align-items: center; }
+.ord u {
+  display: block; width: 16px; height: 6px;
+  background: #322c1d; border: 1px solid #6a5a38; text-decoration: none;
+}
+.ord u.on { background: var(--amber); border-color: var(--amber-2); }
+/* 三个一列：右栏在 800px 高的窗口里要被塞进遥测 + 选中卡 + 报警，
+   两列会把「放飞」推到折叠线以下，三列刚好少一行 */
+.sel-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-top: 9px; }
+.sel-actions .btn { width: 100%; }
+.sel-hint { margin: 8px 0 0; color: var(--ink-2); font-size: 12.5px; line-height: 1.5; }
+
+.alarm-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.alarm-list li {
+  border-left: 3px solid var(--red);
+  background: #241514;
+  padding: 5px 8px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: #f2b0a4;
+  line-height: 1.45;
+  cursor: pointer;
+}
+.alarm-list li.good { border-left-color: var(--green); background: #141f16; color: #b3d9b5; }
+
+/* 报警列表原来压在右栏第三行，只能给三行高度（多一行就把选中卡挤没）。
+   搬到左栏之后它跟简报一起流，不再和选中卡抢地盘，所以放开到 130 px：
+   左栏本来就会整列滚动，报警长一点也不会顶掉任何按钮。 */
+#panel-alarm .alarm-list { max-height: 130px; overflow-y: auto; padding-right: 2px; }
+
+/* ---------- 日志 ---------- */
+/* 底栏高度是全局最贵的一块地：它再高，右栏和甲板就一起变矮。
+   124 px 时四行日志就看完了，可右栏的按钮因此少了一大截，
+   所以收到 104——少一行日志，换来 20 px 给右栏和画布。 */
+#log {
+  flex: 0 0 104px;
+  display: flex;
+  gap: 10px;
+  margin: 0 10px 10px;
+  padding: 7px 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  overflow: hidden;
+}
+/* 空情关的底栏要高一点：雷达圆盘按底栏高度画，124 px 的底栏只能给出
+   半径 40 上下的圆，连航向矢量都画不清。
+   但也不能一直往上抬——底栏每多 20 px，右栏的按钮就少 20 px。
+   192 是两边都还能忍的折中：圆盘半径 76 左右，右栏操作区仍然完整。
+   其余关卡没有雷达，底栏仍是 104，不多占画布。 */
+#log:has(.radar:not([hidden])) { flex: 0 0 192px; }
+.log-wrap {
+  flex: 1 1 auto; min-width: 0;
+  display: flex; gap: 12px; overflow: hidden;
+}
+.log-wrap[hidden] { display: none; }
+.log-cap {
+  flex: 0 0 70px; font-family: var(--mono); font-size: 11px;
+  color: var(--ink-3); letter-spacing: .08em; padding-top: 2px;
+}
+.log-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.log-row {
+  display: grid; grid-template-columns: 58px 54px 1fr; gap: 8px;
+  font-family: var(--mono); font-size: 12px; color: var(--ink-2); line-height: 1.5;
+}
+.log-row .lt { color: var(--ink-3); }
+.log-row .lk { color: var(--blue); font-weight: 600; }
+.log-row.good .lk { color: var(--green); }
+.log-row.warn .lk { color: var(--amber); }
+.log-row.alarm .lk { color: #f2a294; }
+
+/* ---------- 空情显示器（C08） ----------
+   底部原有的一整条事件日志，在空情关拆成「雷达 + 日志」左右两块：
+   雷达固定 430 px 贴在左边，日志吃掉剩下的宽度。
+   为什么不把日志藏起来换成整幅雷达——复盘是这套游戏的教学环节，
+   学生要能回头指出「第 40 秒我该派那架」，日志不能没有。
+
+   尺寸是量出来的，不是拍的：雷达半径 = min(宽, 高) / 2 - 边距，
+   底栏给 200 px 高、430 px 宽时画布约 176 px，半径 70 出头，
+   12 个方位刻度、3 圈量程标、4 个航迹点才排得开、不互相咬字。
+   底栏再矮（124 px）就只能看见几个点，看不出航向和距离。 */
+.radar {
+  flex: 0 0 468px;
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 5px 8px 6px;
+  background: var(--panel-2);
+  border: 1px solid var(--line-2);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.radar[hidden] { display: none; }
+.radar-head {
+  display: flex; align-items: baseline; gap: 9px;
+  font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em;
+  color: var(--ink-3); white-space: nowrap;
+}
+.radar-head .rh-name { color: var(--green); letter-spacing: .1em; }
+.radar-head .rh-tag { color: var(--ink-3); font-size: 9.5px; }
+/* 中继读数：这一关唯一会变的时间数字。关掉时是暗的，
+   所以「哨兵起飞」那一下的视觉变化来自颜色本身，不用另外加动效。 */
+.rh-relay {
+  font-family: var(--mono); font-size: 9.5px; letter-spacing: .04em;
+  padding: 0 4px; border: 1px solid var(--line-2); border-radius: 2px;
+  white-space: nowrap;
+}
+.rh-relay.off { color: var(--ink-3); }
+.rh-relay.on { color: var(--green); border-color: #2c6340; }
+#radar-scope { margin-left: auto; color: var(--ink-3); font-size: 9.5px; }
+.radar-body {
+  flex: 1 1 auto; min-height: 0;
+  display: flex; align-items: stretch; gap: 10px;
+}
+/* 画布的框跟着内容走：屏幕上这一圈亮边就是示波管的边，
+   所以给画布本身描边，不给外层再套一层。 */
+.radar-screen {
+  flex: 0 0 auto; min-height: 0;
+  display: flex; align-items: center;
+}
+/* 雷达是方的：高度由底栏决定，宽度跟着高度走，这样无论 1366 还是 900
+   圆都不会被压成椭圆——圆的偏心比小一点更能毁掉「这是雷达」的直觉。 */
+.radar canvas {
+  display: block; flex: 0 0 auto;
+  height: 100%; width: auto; aspect-ratio: 1 / 1;
+  background: #06110d;
+  border: 1px solid #1e3a2c;
+  border-radius: 2px;
+  cursor: crosshair;
+}
+.radar-side {
+  flex: 1 1 auto; min-width: 0;
+  display: flex; flex-direction: column; justify-content: flex-start; gap: 1px;
+  /* 右侧留 4 px：读数用了 nowrap，不给余量就会顶到面板边框上，
+     「1.5 s/圈」的那个「圈」正好压在边线上，看着像被切掉一半。 */
+  padding-right: 4px;
+  font-family: var(--mono);
+}
+.rs-grid {
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 10px;
+}
+.rs-row {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 6px;
+  font-size: 10.5px; line-height: 1.45;
+  border-bottom: 1px solid var(--line); padding-bottom: 1px;
+}
+.rs-k { color: var(--ink-3); letter-spacing: .06em; white-space: nowrap; }
+/* 数值不许折行：「1.5 s/圈」被折成两行时，下面航迹列表的起始位置
+   每帧都在跳，一屏读数看起来像在抖。 */
+.rs-row b { color: var(--ink); font-weight: 600; font-size: 11.5px; white-space: nowrap; }
+/* 航迹列表：雷达侧栏最有信息量的一块，写的是「哪一条航迹、几个量程、往哪走」。
+   只列最近的三条威胁——再多也读不过来，而且会挤掉下面的提示行。 */
+.rs-sub {
+  margin-top: 5px; font-size: 9px; letter-spacing: .12em;
+  color: var(--ink-3); border-bottom: 1px solid var(--line-2); padding-bottom: 1px;
+}
+.rs-tracks {
+  flex: 1 1 auto; min-height: 0; overflow: hidden;
+  display: flex; flex-direction: column; gap: 2px; padding-top: 3px;
+}
+/* 列宽：编号 | 方位 | 距离 | 状态。距离紧跟方位（同一格数字挨着才像读数），
+   状态右对齐吃掉余量——「E3 225 36km …… 进场」比中间掏一大段空白好读。 */
+.rs-track {
+  display: grid; grid-template-columns: 24px 34px 46px 1fr;
+  gap: 7px; font-size: 9.5px; line-height: 1.35; color: var(--ink-2);
+}
+.rs-track .tk-id { color: #f2a294; font-weight: 600; }
+.rs-track .tk-br { color: var(--ink-3); }
+.rs-track .tk-rg { color: var(--ink-2); text-align: right; }
+.rs-track .tk-st { color: var(--ink-3); text-align: right; }
+.rs-track.engaged .tk-id { color: var(--amber); }
+.rs-track.near .tk-id { color: var(--red); font-weight: 700; }
+.rs-empty { font-size: 9.5px; color: var(--ink-3); line-height: 1.4; }
+.rs-note { margin-top: 2px; font-size: 9.5px; color: var(--ink-3); line-height: 1.35; }
+#radar-threat.low { color: var(--green); }
+#radar-threat.mid { color: var(--amber); }
+#radar-threat.high { color: var(--red); }
+
+/* ---------- 提示 / 帮助 ---------- */
+#toast {
+  position: fixed; left: 50%; bottom: 148px; transform: translateX(-50%);
+  background: #201808; border: 1px solid var(--amber); color: var(--amber-2);
+  font-size: 13.5px; padding: 8px 14px; border-radius: 2px;
+  opacity: 0; pointer-events: none; transition: opacity .18s linear;
+  z-index: 20;
+}
+#toast.show { opacity: 1; }
+
+#tip {
+  position: fixed; z-index: 25; pointer-events: none;
+  background: #0d171d; border: 1px solid var(--line-2);
+  color: var(--ink); font-family: var(--mono); font-size: 11.5px;
+  line-height: 1.6; padding: 6px 9px; white-space: pre-line;
+  max-width: 260px;
+}
+
+#overlay {
+  position: fixed; inset: 0; z-index: 40;
+  background: rgba(4,8,10,.78);
+  display: flex; align-items: center; justify-content: center;
+}
+#ov-card {
+  width: min(500px, 90vw);
+  background: var(--panel); border: 1px solid var(--amber);
+  border-radius: 3px; padding: 16px 18px;
+}
+#ov-card h2 { margin: 2px 0 8px; font-size: 26px; color: var(--amber-2); letter-spacing: .03em; }
+#ov-card p { margin: 0 0 10px; color: var(--ink-2); font-size: 14px; line-height: 1.6; }
+.ov-stars { font-family: var(--mono); font-size: 24px; color: var(--amber); letter-spacing: .18em; margin: 8px 0 12px; }
+.ov-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-bottom: 12px; }
+.ov-grid div {
+  border: 1px solid var(--line); border-left: 2px solid var(--line-2);
+  padding: 6px 8px; display: flex; flex-direction: column; gap: 3px;
+  background: var(--panel-2);
+}
+.ov-grid span { font-family: var(--mono); font-size: 11px; color: var(--ink-3); }
+.ov-grid b { font-family: var(--mono); font-size: 17px; color: var(--ink); }
+.ov-actions { display: flex; gap: 8px; justify-content: flex-end; }
+
+/* 分幕过场弹窗（C10）：幕完成 → 弹窗确认 → 下一幕 */
+#phase-modal {
+  position: fixed; inset: 0; z-index: 45;
+  background: rgba(4,8,10,.72);
+  display: flex; align-items: center; justify-content: center;
+}
+#pm-card {
+  width: min(500px, 90vw);
+  background: var(--panel); border: 1px solid var(--amber);
+  border-radius: 3px; padding: 16px 18px;
+}
+#pm-card h2 { margin: 2px 0 8px; font-size: 26px; color: var(--amber-2); letter-spacing: .03em; }
+#pm-card p { margin: 0 0 10px; color: var(--ink-2); font-size: 14px; line-height: 1.6; }
+#pm-next { color: var(--amber) !important; border-top: 1px dashed var(--line-2); padding-top: 10px; }
+
+#help {
+  position: fixed; inset: 0; background: rgba(4,8,10,.82);
+  display: flex; align-items: center; justify-content: center; z-index: 30;
+}
+.help-card {
+  width: min(620px, 92vw); max-height: 84vh; overflow: auto;
+  background: var(--panel); border: 1px solid var(--line-2); border-radius: 3px;
+  padding: 14px 16px;
+}
+.help-keys { margin: 0; padding-left: 20px; color: var(--ink-2); font-size: 13.5px; line-height: 1.85; }
+.help-keys b { color: var(--ink); }
+
+/* ---------- 自适应 ---------- */
+@media (min-width: 981px) {
+  #topbar { height: 56px; flex-basis: 56px; }
+}
+
+@media (max-width: 1280px) {
+  #body { grid-template-columns: 306px minmax(0, 1fr) 326px; }
+  .tel-v { font-size: 19px; }
+  h1 { font-size: 22px; }
+}
+
+/* 1180 这一档右栏只剩 300 px 宽、515 px 高。报警已经挪去左栏，
+   右栏只剩遥测 + 选中卡两块，选中卡因此拿到了两百多像素；
+   这一档再把遥测排成四列、日志让出 8 px、选中卡内边距各收 1~3 px，
+   按钮行就能整排露出来，不靠滚动。 */
+@media (max-width: 1180px) {
+  #body { grid-template-columns: 280px minmax(0, 1fr) 300px; gap: 8px; padding: 8px; }
+  #log { margin: 0 8px 8px; flex-basis: 88px; }
+  .brand-sub { display: none; }
+  .fps { display: none; }
+  .brief-desc, .teach, .quiz { font-size: 13px; }
+  .task-steps li { font-size: 13px; }
+  .tel-grid { grid-template-columns: repeat(4, 1fr); gap: 5px; }
+  .tel-cell { padding: 5px 5px; gap: 2px; }
+  .tel-v { font-size: 15.5px; white-space: nowrap; }
+  .tel-k { font-size: 9.5px; letter-spacing: 0; white-space: nowrap; }
+  .sel-title b { font-size: 16px; }
+  .sel-state { margin: 4px 0 7px; padding: 3px 7px; }
+  .sel-bars { gap: 6px; }
+  /* 这一档右栏只有 300 px 宽、约 545 px 高，而损管关的横幅会折成两行、
+     报警一次进五条。三处一起收：横幅收紧、报警只留两行、按钮行压扁，
+     省下的还给选中卡的信息区（否则「燃油 / 挂弹」两条会被按钮压掉）。 */
+  #tel-banner { font-size: 12px; padding: 5px 8px; }
+  #panel-alarm .alarm-list { max-height: 64px; }
+  .sel-actions { gap: 4px; margin-top: 7px; }
+  .sel-actions .btn { padding: 4px 6px; font-size: 11px; }
+  .sel-hint { margin-top: 6px; font-size: 11.5px; }
+  /* 这一档底部原本只有 96 px 高。雷达要塞进去就得同时做两件事：
+     ① 把空情关的底栏抬到 200 px（其余关卡仍是 96，画布不白让高度）；
+     ② 读数从三列改两列，航迹列表只留两条 —— 高度不够时先砍信息，不砍字号，
+        字号一缩到底就没人看了。 */
+  #log:has(.radar:not([hidden])) { flex-basis: 200px; }
+  .radar { flex: 0 0 412px; padding: 4px 6px 5px; gap: 3px; }
+  .radar-head { font-size: 9.5px; letter-spacing: 0; gap: 7px; }
+  .radar-head .rh-tag { display: none; }
+  /* 这一档表头本来就挤（412 px 宽要装下名称、扇区、量程、中继），
+     中继读数改成只留时间，前缀「中继 / 无中继」由颜色和格子边线表达。 */
+  .rh-relay { padding: 0 3px; }
+  .rs-grid { grid-template-columns: 1fr 1fr; gap: 0 9px; }
+  .rs-row { font-size: 9.5px; gap: 4px; }
+  .rs-row b { font-size: 10.5px; }
+  .rs-track { grid-template-columns: 22px 30px 1fr 30px; font-size: 9px; gap: 6px; }
+  .rs-track .tk-st { display: block; }
+  .rs-note { margin-top: 1px; font-size: 9px; }
+  .radar-body { gap: 8px; }
+}
+
+@media (max-width: 980px) {
+  html, body { overflow: auto; }
+  #app { height: auto; min-height: 100%; }
+  #body { display: block; }
+  #left, #right { overflow: visible; display: block; }
+  #left { margin-bottom: 10px; }
+  #right { margin-top: 10px; }
+  #center { margin: 0; }
+  #scene-wrap { height: 380px; }
+  #log { height: 130px; flex-wrap: wrap; }
+  /* 900 断点整页纵排：没有横向空间了，雷达只能横过来占上面一条，日志压在下面。
+     这一档雷达给 150 px 高（画布照旧是方的，宽度跟着高度走），
+     读数一行横排、航迹列表吃掉剩下的宽度。
+     底栏高度按「雷达 150 + 间隙 8 + 日志 130 + 内边距」算，少给就会裁掉最后一行日志。 */
+  .radar { flex: 1 1 100%; flex-direction: column; gap: 3px; height: 176px; padding: 5px 8px; }
+  .radar-head { flex: 0 0 auto; width: auto; flex-direction: row; gap: 9px; }
+  .radar-head .rh-tag { display: inline; }
+  .radar-body { flex: 1 1 auto; flex-direction: row; align-items: stretch; gap: 10px; min-height: 0; height: auto; }
+  .radar canvas { flex: 0 0 auto; height: 100%; width: auto; }
+  .radar-side { flex: 1 1 auto; flex-direction: column; gap: 1px; }
+  .rs-grid { grid-template-columns: repeat(3, 1fr); gap: 0 10px; }
+  .rs-row { flex: 0 0 auto; gap: 5px; font-size: 10px; }
+  .rs-row b { font-size: 11px; }
+  .rs-track { grid-template-columns: 24px 34px 54px 1fr; font-size: 9.5px; gap: 7px; }
+  .rs-track .tk-st { display: block; }
+  .rs-note { flex: 0 0 auto; margin-top: 1px; font-size: 9.5px; }
+  #log:has(.radar:not([hidden])) { height: 330px; }
+  .sel-actions { grid-template-columns: repeat(3, 1fr); }
+  #topbar { height: auto; min-height: 56px; flex-wrap: wrap; padding: 8px 12px; gap: 10px; }
+  .clock { margin-left: 0; }
+  .panel { margin-bottom: 8px; }
+}
+
+@media print {
+  @page { size: A4 landscape; margin: 8mm; }
+  body { background: #fff; color: #000; overflow: visible; }
+  #topbar, #left, #right, #log, #toast, #help { display: none !important; }
+  #body { display: block; }
+  #scene-wrap { height: 150mm; border: 1px solid #000; }
+}

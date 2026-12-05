@@ -1,0 +1,22 @@
+const path = require('path');
+const H = require('./dom-harness.cjs');
+const root = path.resolve(__dirname, '..');
+const page = H.makePage(path.join(root, 'index.html'));
+const files = ['js/canvas-kit.js', 'js/sim-core.js', 'data/level1.js', 'js/carrier.js', 'js/app.js'];
+for (const f of files) H.loadInto(page, f, path.join(root, f));
+globalThis.window = page.win;
+globalThis.document = page.doc;
+const app = page.win.CARRIERAPP;
+console.log('app?', !!app, 'aircraft', app.G.world.aircraft.length);
+console.log('clock', page.doc.getElementById('mission-clock').textContent);
+console.log('deck', page.doc.getElementById('tel-deck').textContent);
+// 点击 P1 附近（需要真实坐标：canvas 300x150，相机 fit）
+console.log('cam', app.G.cam.ppm, app.G.cam.sx(70), app.G.cam.sz(52));
+app.select(app.G.world.aircraftById('v1'));
+console.log('sel', page.doc.getElementById('sel-name').textContent, page.doc.getElementById('sel-state').textContent);
+app.order('F');
+console.log('orderF', app.G.world.aircraftById('v1').state);
+for (let i = 0; i < 500; i++) app.G.world.step(0.05);
+console.log('after', app.G.world.aircraftById('v1').state, app.G.world.aircraftById('v1').fuel);
+app.sync();
+console.log('tel', page.doc.getElementById('tel-ready').textContent);
