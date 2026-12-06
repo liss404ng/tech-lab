@@ -62,7 +62,32 @@ window.LEVEL8 = {
   rules: {
     elevatorTime: 14,
     launchTime: 4,
-    singleLaunch: true
+    singleLaunch: true,
+    /* 返航三件套：空战关原先打完弹的飞机只能一直盘旋（提示语里那句
+     * 「返航补给还没做」说的就是这个缺口）。现在能叫回来了——
+     * 但接机不是这一关的考点，所以时间常量取常规值，不额外加难。 */
+    approachTime: 14,
+    rolloutTime: 6,
+    wireResetTime: 8,
+    fuelBurn: 0.22
+  },
+
+  /* 着舰几何：与第二关同一套斜角甲板。
+   * 加上它之后这一关也有了「拦阻索 / 着舰区被占」这两条约束，
+   * 只是题眼仍是「放几架、带没带弹、守哪个扇区」，回收是可选动作。 */
+  landing: {
+    ax: 48, az: 85,
+    bx: 200, bz: 73,
+    halfWidth: 6.5
+  },
+
+  pattern: {
+    entry: { x: -26, z: 92 },
+    touchdown: { x: 70, z: 83 },
+    rolloutEnd: { x: 170, z: 75 },
+    holdX0: 20,
+    holdStep: 42,
+    holdZ: 104
   },
 
   /* 2 号弹射器进厂检修：只剩 1、3 号位。
@@ -141,6 +166,7 @@ window.LEVEL8 = {
     { id: 'F', x: 40, z: 22, kind: 'fuel', label: '加油位' },
     { id: 'W', x: 80, z: 22, kind: 'arm', label: '挂弹位' },
     { id: 'E', x: 40, z: 80, kind: 'elevator', label: '升降机 1' },
+    { id: 'LZ', x: 170, z: 75, kind: 'landing', label: '着舰区' },
     { id: 'C1', x: 240, z: 36, kind: 'cat', cat: 1, label: '弹射位 1' },
     { id: 'C2', x: 240, z: 56, kind: 'cat', cat: 2, label: '弹射位 2' },
     { id: 'C3', x: 160, z: 76, kind: 'cat', cat: 3, label: '弹射位 3' }
@@ -152,7 +178,8 @@ window.LEVEL8 = {
     ['A0', 'B0'], ['A2', 'B2'], ['A4', 'B4'],
     ['A0', 'F'], ['A1', 'W'], ['B0', 'E'],
     ['A5', 'C1'], ['B5', 'C2'], ['B3', 'C3'],
-    ['P1', 'B1'], ['P2', 'B2'], ['P3', 'B2'], ['P4', 'B4'], ['P5', 'B4']
+    ['P1', 'B1'], ['P2', 'B2'], ['P3', 'B2'], ['P4', 'B4'], ['P5', 'B4'],
+    ['LZ', 'B3']
   ],
 
   /* 四架里三架战斗机、一架预警机。差别全在「还差什么」：

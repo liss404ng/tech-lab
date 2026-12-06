@@ -96,7 +96,13 @@ class El {
   }
 
   get className() { return this.attrs['class'] || ''; }
-  set className(v) {
+  /* 真 DOM 里 parent 与 parentNode 是同一个东西，代码里两种写法都有；
+     迷你 DOM 只存 parent 的话，「往上找祖先」那类断言会一辈子拿到 undefined。 */
+  get parentNode() { return this.parent; }
+  /* id 也是真 DOM 的普通属性（代码里有 ev.target.id === 'x' 这种判断），
+     只存在 attrs 里的话读出来永远是 undefined。 */
+  get id() { return this.attrs.id || ''; }
+  set id(v) { this.attrs.id = String(v); }  set className(v) {
     this.attrs['class'] = String(v == null ? '' : v);
   }
 

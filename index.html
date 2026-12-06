@@ -65,10 +65,6 @@
 
         <div class="panel-sub">启动程序</div>
         <ol id="task-steps" class="task-steps"></ol>
-        <div class="instr-stack">
-          <div id="instr-bars" class="instr-bars"></div>
-          <div id="instr-cap" class="instr-cap">出动进度</div>
-        </div>
 
         <div class="panel-sub">本关要点</div>
         <p id="task-teach" class="teach">先加油再挂弹，或反过来都行；整备完成后才能弹射。弹射器后方是喷流危险区，放飞前必须清空。</p>
@@ -99,11 +95,53 @@
     </aside>
 
     <main id="center">
+      <!-- 状态带：原来长在右栏顶上的「遥测」整块搬到这里，贴在甲板图上沿。
+           右栏宽度只有 352，四个数加事故/待整备/拦阻索要吃掉 110 px 高度，
+           选中卡的信息区和按钮就被挤到折叠线以下。
+           放到画布正上方之后：眼睛在甲板和数字之间不用来回跳，
+           右栏只剩「现在该做什么」和「选中的这架飞机」两件事。 -->
+      <div id="status-bar">
+        <span class="sb-cap" id="tel-title">甲板遥测</span>
+        <span class="sb-state" id="deck-state">正常</span>
+        <div class="sb-cells">
+          <span class="tel-cell" id="cell-launched"><span class="tel-k" id="tel-launched-k">已放飞</span><b class="tel-v" id="tel-launched">0 / 4</b></span>
+          <span class="tel-cell" id="cell-ready"><span class="tel-k" id="tel-ready-k">可出动</span><b class="tel-v" id="tel-ready">0</b></span>
+          <span class="tel-cell" id="cell-deck"><span class="tel-k">甲板/机库</span><b class="tel-v" id="tel-deck">3 / 1</b></span>
+          <span class="tel-cell" id="cell-time"><span class="tel-k">任务时间</span><b class="tel-v" id="tel-time">06:00</b></span>
+        </div>
+      </div>
       <div id="scene-wrap">
         <canvas id="scene" aria-label="CV-08 飞行甲板俯视图"></canvas>
         <div id="view-label">CV-08 · 第 3 甲板 · 俯视</div>
         <div id="op-hint">点击飞机选择 · 点击站位下达指令</div>
+        <!-- 事件日志浮窗：原来是底栏的一整条，1366 下那 104 px 是从画布和
+             右栏身上割下来的，而日志真正被读的时候只占一局的几分钟。
+             改成浮窗之后底栏整条撤掉（空情关除外，那里底栏留给雷达），
+             画布多出 104 px。
+             默认「收起」：只剩一行标题和一个「最后一条」，压在图上沿左侧
+             的空白海面上。日志是复盘时才读的东西，不该常驻占着甲板；
+             但最后一条得一直看得见——「清空尾流区」「复飞」这类提示
+             是要当下反应的，藏起来就白提示了。
+             为什么浮在画布里而不是右栏：右栏只有 352 px，选中卡和按钮已经排满。 -->
+        <div id="log-float" class="log-float collapsed">
+          <div class="lf-head" id="log-head">
+            <span class="lf-cap">事件日志</span>
+            <span class="lf-count" id="log-count">0</span>
+            <span class="lf-last" id="log-last">等待开始</span>
+            <button id="log-toggle" class="lf-btn" type="button">展开</button>
+          </div>
+          <div class="log-wrap">
+            <div id="log-list" class="log-list"></div>
+          </div>
+        </div>
       </div>
+      <!-- 编队条：每一架飞机的呼号、状态、油量，点一下就选中。
+           它是「动态 UI」而不是又一块静态面板——飞机一动它就跟着变，
+           选中哪架哪一格亮起来。原来这些信息只散落在画布上的小标签里，
+           要一格格找；现在排成一横排贴在甲板图下面，扫一眼就知道谁在等谁在飞。
+           为什么不浮在画布里：甲板是斜的，右端正好是弹射位和最忙的那片区域，
+           压上去等于把最该看的地方遮住了。 -->
+      <div id="hud-air" class="hud-air"></div>
       <div id="deck-strip">
         <span><i class="k-fuel"></i>加油位</span>
         <span><i class="k-arm"></i><span id="strip-arm-txt">挂弹位</span></span>
@@ -146,19 +184,26 @@
     </main>
 
     <aside id="right">
+      <!-- 右栏只剩两件事：「现在该做什么」（横幅）和「选中的这架飞机」。
+           遥测整块搬到画布上沿的状态带里，报警在左栏，日志在底部。
+           腾出来的高度全部给选中卡，燃油、挂弹和 12 个操作按钮终于能一屏放下。 -->
       <section class="panel" id="panel-telemetry">
-        <div class="panel-head"><span id="tel-title">甲板遥测</span><span id="deck-state">正常</span></div>
         <div class="banner" id="tel-banner"><i class="dot"></i><span id="tel-banner-text">点「开始」或按空格</span></div>
-        <div class="tel-grid">
-          <div class="tel-cell" id="cell-launched"><span class="tel-k" id="tel-launched-k">已放飞</span><b id="tel-launched" class="tel-v">0 / 4</b></div>
-          <div class="tel-cell" id="cell-ready"><span class="tel-k" id="tel-ready-k">可出动</span><b id="tel-ready" class="tel-v">0</b></div>
-          <div class="tel-cell" id="cell-deck"><span class="tel-k">甲板/机库</span><b id="tel-deck" class="tel-v">3 / 1</b></div>
-          <div class="tel-cell" id="cell-time"><span class="tel-k">任务时间</span><b id="tel-time" class="tel-v">06:00</b></div>
-        </div>
-        <div class="tel-more">
+        <!-- 事故 / 待整备 / 拦阻索留在右栏、不并进画布上沿的状态带：
+             那三个是「要出事了吗」的读数，注意力本来就在这条横幅上；
+             并进状态带会把整条撑到两行，四个主数字反而被挤散。 -->
+        <div class="sb-more" id="tel-more">
           <span>事故 <b id="tel-incidents">0</b></span>
           <span>待整备 <b id="tel-servicing">0</b></span>
           <span id="tel-wire-row" hidden>拦阻索 <b id="tel-wire">就绪</b></span>
+        </div>
+        <!-- 出动/回收进度搬回右栏：遥测挪到画布上沿之后，这块面板从 254 px
+             降到只剩一条横幅，空出来的高度正好装它。
+             它读的是「每一架走到哪一步」，属于纵向列表，跟选中卡一起看才顺；
+             留在左栏会被七步程序挤到折叠线以下。 -->
+        <div class="instr-stack">
+          <div id="instr-bars" class="instr-bars"></div>
+          <div id="instr-cap" class="instr-cap">出动进度</div>
         </div>
       </section>
 
@@ -191,6 +236,7 @@
           <button id="act-intercept" class="btn small" type="button" hidden>拦截</button>
           <button id="act-elev" class="btn small" type="button">提上甲板</button>
           <button id="act-approach" class="btn small primary" type="button" hidden>允许进场</button>
+          <button id="act-recall" class="btn small" type="button" hidden>返航</button>
           <button id="act-waveoff" class="btn small" type="button" hidden>复飞</button>
           <button id="act-wire" class="btn small" type="button" hidden>重设拦阻索</button>
         </div>
@@ -200,12 +246,13 @@
     </aside>
   </div>
 
-  <!-- 底部：左侧雷达屏（只有空情关显示），右侧事件日志。
-       日志不收起——复盘靠它；雷达只在 C08 出现，其余关卡 #log 整行还是日志。 -->
-  <footer id="log">
+  <!-- 底栏只剩雷达屏，而且只有空情关才显示。
+       事件日志已经浮到画布上（见 #log），所以其余关卡这一条整条不存在，
+       画布直接吃到窗口底边——那 104 px 本来就是从画布和右栏身上割下来的。 -->
+  <footer id="dock">
     <div id="radar" class="radar" hidden>
       <div class="radar-head">
-        <span class="rh-name">空情显示器</span>
+        <span class="rh-name" id="radar-name">空情显示器</span>
         <span id="radar-mode">4 扇区 × 3 环</span>
         <span class="rh-tag">PPI · 北向上</span>
         <!-- 中继状态：这一关唯一会随时间变化的读数。
@@ -232,10 +279,6 @@
           <div class="rs-note" id="radar-sweep">点红点选中目标</div>
         </div>
       </div>
-    </div>
-    <div class="log-wrap">
-      <span class="log-cap">事件日志</span>
-      <div id="log-list" class="log-list"></div>
     </div>
   </footer>
 </div>
@@ -291,7 +334,8 @@
       <li><b>重锤</b> 重型攻击机只能上 1 号或 3 号位（2 号位弹射行程按轻型机算），滑行更慢、挂弹更久，尾流区也更宽。</li>
       <li><b>折叠翼</b> 哨兵翼展 24 m，展着滑行会刮到停机位。滑行前「折起机翼」，到位后再「展开机翼」才能弹射。</li>
       <li><b>起火与损管</b> 火点所在节点不能停飞机、也不能通过，等于把那条路砍了。点甲板上的火点（或用甲板下方的损管条）派一支队伍灭火；两支队伍都忙时按钮为灰。</li>
-      <li><b>空情雷达</b> 屏幕下方是空情显示器：圆心是本舰，四个扇区、三个距离环。敌机每 20 秒往内推一环，推到圆心就是突防——弹射器会被封锁。点雷达上的敌机光点即可选中，再点「拦截」。</li>
+      <li><b>底栏雷达</b> 十关都在。没有空情的关卡叫「甲板雷达」：圆心是本舰，四个扇区、三个距离环，画的是自己甲板以外的那几架（升空、等待航线、进近、滑跑），敌机那几格写「—」。第八关变成「空情显示器」：敌机每 20 秒往内推一环，推到圆心就是突防——弹射器会被封锁。点雷达上的敌机光点即可选中，再点「拦截」。</li>
+      <li><b>返航</b> 飞出去的飞机选中后按「返航」，它脱离编队回到空中等待航线，再由「允许进场」接回甲板。循环出动的关（第九关）不给这个按钮——那一关的出动时长是算好的。</li>
       <li><b>拦截</b> 只有空中的飞机能拦截，每拦一次扣一枚弹。同扇区直接接敌；不同扇区要 9 秒转场，这 9 秒里别的方向就没人看着——所以放几架比放得快更重要。</li>
       <li><b>键盘</b> 空格 开始/暂停，R 重置，H 帮助，Esc 取消选择，1–6 选飞机。</li>
       <li><b>时间</b> 1x / 2x / 4x 只影响仿真速度，不影响判定。</li>

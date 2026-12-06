@@ -368,6 +368,32 @@
       spawned: 0,
       seq: 0
     } : null;
+    /* 甲板雷达：不管这一关有没有空情，雷达都要能在底栏常驻。
+     * 非空情关给一份「空域里没有敌人」的配置——扇区、环数照旧，
+     * 只是 waves 恒为空（永不刷敌机）、没有中继、容许突防 0 架。
+     * 这样雷达的几何换算（friendPolar/airPolar）、读数汇总（airStatus）
+     * 和画布绘制就不需要为「有没有 air」各写一套分支；
+     * 界面上只差一句显示/隐藏，而那一句现在是恒显示。
+     * 注意：判胜负仍然只看 this.air——九关的题眼不能被雷达顺手带进来。 */
+    this.radar = this.air || {
+      sectors: 4,
+      rings: 3,
+      bandTime: 20,
+      engageTime: 6,
+      sectorTime: 8,
+      pHit: 0.8,
+      engageAdvance: 0.45,
+      maxLeak: 0,
+      relay: null,
+      waves: [],
+      inbound: [],
+      damage: [],
+      kills: 0,
+      misses: 0,
+      leaked: 0,
+      spawned: 0,
+      seq: 0
+    };
     /* 命中判定用可复现随机：同一个 seed、同一套操作必须得到同样的结果，
      * 否则学生复盘时「上次这里明明拦住了」根本没法验证。 */
     this.rnd = ar ? makeRng(ar.seed == null ? 20260101 : ar.seed) : null;
@@ -1060,12 +1086,33 @@
     return null;
   };
 
-  /* 在空中的己方飞机：能拦的只有这些，甲板上和机库里的都不算 */
+  /* 在空中的己方飞机：能拦的只有这些，甲板上和机库里的都不算。
+     注意这里刻意只收 airborne —— 拦截、转场、判胜读的都是这一份，
+     把等待航线里的飞机也算进来，「几架能打」立刻就假了。
+     雷达要画的友机是另一份（radarFriends），两者含义不同。 */
   World.prototype.airFriendlies = function () {
     var out = [], i, ac;
     for (i = 0; i < this.aircraft.length; i++) {
       ac = this.aircraft[i];
       if (ac.state === 'airborne') out.push(ac);
+    }
+    return out;
+  };
+
+  /* 雷达上要画的己方目标：离开地面的都算——弹射升空、等待航线、
+     进近、拦阻滑跑。空情关（有 air）时雷达是空域图，只画真在空域里的；
+     其余关是「甲板雷达」，它要回答的是「现在甲板以外有几架、在哪个方位」，
+     所以进近和滑跑这两段也必须标出来：它们正是「为什么接不了下一架」的原因。 */
+  World.prototype.radarFriends = function () {
+    var out = [], i, ac, st;
+    for (i = 0; i < this.aircraft.length; i++) {
+      ac = this.aircraft[i];
+      st = ac.state;
+      if (this.air) {
+        if (st === 'airborne') out.push(ac);
+      } else if (st === 'airborne' || st === 'holding' || st === 'approach' || st === 'rollout') {
+        out.push(ac);
+      }
     }
     return out;
   };
@@ -1092,7 +1139,8 @@
 
   /* 敌机外观参数：方位角（度，0 = 舰艏）+ 半径（环序号换算成 0..1） */
   World.prototype.airPolar = function (e) {
-    var A = this.air;
+    var A = this.radar;
+    if (!A) return { ang: 0, r: 1 };
     var span = 360 / A.sectors;
     /* 扇区中线朝外；同一格里的两架左右错开，免得雷达上叠成一个点 */
     var ang = e.sector * span + span / 2 + (e.off || 0) * span * 0.16;
@@ -1101,9 +1149,13 @@
     return { ang: ang, r: Math.max(0.08, Math.min(1, r)) };
   };
 
-  /* 己方在空中的位置：同样用扇区 + 环，默认落在中环 */
+  /* 己方在空中的位置：同样用扇区 + 环，默认落在中环。
+     没有空域（非空情关）时 radar 是那份空配置，扇区照算；
+     回收中的那几架（holding/approach/rollout）没有 sector，落到 0 号扇区中环——
+     它们本来就在舰尾附近，中环是这份离散模型能给的最接近的位置。 */
   World.prototype.friendPolar = function (ac) {
-    var A = this.air;
+    var A = this.radar;
+    if (!A) return { ang: 0, r: 0.5 };
     var span = 360 / A.sectors;
     var sec = ac.sector == null ? 0 : ac.sector;
     var ring = ac.ring == null ? 1 : ac.ring;
@@ -1344,9 +1396,12 @@
     }
   };
 
-  /* 空情汇总：雷达屏、遥测、判胜负都读这一份，不各算各的 */
+  /* 空情汇总：雷达屏、遥测、判胜负都读这一份，不各算各的。
+     读的是 this.radar 而不是 this.air —— 九关里只有 C08 有真实空域，
+     其余关的雷达也要能报「友机几架、敌机 0、威胁低」，所以这里不能因为
+     没有 air 就返回 null（那会让底栏永远空白）。判胜负另走 air 分支。 */
   World.prototype.airStatus = function () {
-    var A = this.air;
+    var A = this.radar;
     if (!A) return null;
     var i, e, live = 0, engaged = 0, threatened = 0, hidden = 0;
     for (i = 0; i < A.inbound.length; i++) {
@@ -1748,12 +1803,19 @@
   };
 
   World.prototype.canApproach = function (ac) {
-    /* 放行模式：纯回收 / 放收交替 / 以及「空战也要接机」的幕
-     * （C10 第五幕：等待航线里的机油烧掉了、弹打光了，
-     * 要把它们接回来重新整备才能再放上去——循环作业的最后一步）。
+    /* 放行模式：只要这一关有着舰几何（landing + pattern + LZ），
+     * 就允许接机——不再拿 mode 卡。九关现在都有这套几何：
+     * 前七关原本是「放出去就不回来了」，加了返航之后它们也得能把人接下来，
+     * 否则点了「返航」只是把飞机从画面外挪到等待航线，然后卡在那里。
      * 纯空战关（C08）甲板上没有 holding 机，这条放行对它没有影响。 */
-    if (!this.isRecoveryMission() && !this.isAir()) return { ok: false, msg: '本关不是回收任务' };
-    if (!ac || ac.state !== 'holding') return { ok: false, msg: '这架飞机不在空中待机' };
+    if (!this.level.pattern || !this.level.landing) {
+      return { ok: false, msg: '本关没有着舰几何，接不了机' };
+    }
+    /* 升空（airborne）也算：返航的第一段就是「脱离编队」，落地前不必
+     * 先手动把它挪进等待航线——那是玩家点两次按钮才能做完的一件事。 */
+    if (!ac || (ac.state !== 'holding' && ac.state !== 'airborne')) {
+      return { ok: false, msg: '这架飞机不在空中待机' };
+    }
     /* 夜间：灯光条件优先于甲板条件——灯不对，甲板空着也不能进 */
     var lc = this.lightCheck();
     if (!lc.ok) return { ok: false, msg: lc.msg, light: lc.code };
@@ -1801,6 +1863,37 @@
     this.incidents++;
     ac.fuel = Math.max(1, ac.fuel - 6);
     this.log('warn', ac.callsign + ' 复飞，重新加入等待航线');
+    return { ok: true };
+  };
+
+  /* 返航：把已经飞出去的飞机叫回来。
+   * 这是「放出去就不回来了」这个缺口的补丁——飞机弹出去之后，
+   * 除了 C08 能拦敌机、C09 能循环出动，其余关里它就是一个飞在画面外、
+   * 点不到也管不着的状态，判胜负那边也从来不数它。
+   *
+   * 落到 holding 而不是直接落地：返航是「回到等待航线」，
+   * 什么时候进场仍然要玩家自己排——先清着舰区、先看灯光、
+   * 先等拦阻索。一步到位把两件事压成一件事，这一课就没了。
+   * 没有 pattern 的关（理论上不存在了，但内核不假设数据）直接拒绝。 */
+  World.prototype.recall = function (ac) {
+    if (!ac) return { ok: false, msg: '未选择飞机' };
+    if (ac.state !== 'airborne') {
+      return {
+        ok: false,
+        msg: ac.state === 'holding' || ac.state === 'approach' || ac.state === 'rollout'
+          ? '这架已经在返航流程里了'
+          : '这架飞机不在空中'
+      };
+    }
+    if (!this.level.pattern) return { ok: false, msg: '本关没有等待航线，接不回来' };
+    ac.state = 'holding';
+    ac.timer = 0;
+    ac.holdSlot = this.holdSeq++;
+    ac.alt = 1;
+    ac.transit = 0;
+    ac.sectorTo = null;
+    ac.airTimer = 0;
+    this.log('info', ac.callsign + ' 收到返航指令，脱离编队回到等待航线');
     return { ok: true };
   };
 
@@ -2155,9 +2248,13 @@
       ac.timer -= dt;
       if (ac.timer <= 0) {
         ac.timer = 0;
-        var lzId = this.isRecoveryMission() ? 'LZ' : 'TD';
-        ac.node = this.byId[lzId] ? lzId : 'B3';
-        this.byId[ac.node].occ = ac.id;
+        /* 落点：有着舰区节点就落上去；没有（老数据）才退到滑行道。
+         * 原先这里按 isRecoveryMission() 在 'LZ' 和 'TD' 之间选，
+         * 而 'TD' 这个节点在整个项目里从来没被定义过——落在它上面的分支
+         * 等于直接走 'B3' 兜底。现在返航是九关通用的，落点只看节点在不在。 */
+        var lzId = this.byId.LZ ? 'LZ' : 'B3';
+        ac.node = lzId;
+        if (this.byId[ac.node]) this.byId[ac.node].occ = ac.id;
         ac.state = 'landed';
         ac.landed = true;
         ac.recoveredOnce = true;

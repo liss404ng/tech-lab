@@ -49,6 +49,9 @@
    * 所以它同时拥有出动与回收两套控件，只是按选中飞机的状态切换。 */
   function isMixed() { return G.level && G.level.mode === 'mixed'; }
   function isRecov() { return G.level && (G.level.mode === 'recover' || G.level.mode === 'mixed'); }
+  /* 有着舰几何 = 收得回飞机。九关现在都有（返航九关通用），
+   * 但界面上的判断一律走这个函数，而不是散落各处写 G.level.landing。 */
+  function hasGear() { return !!(G.level && G.level.landing && G.level.pattern); }
   /* 夜间关：灯光是进场的前置条件。这个判断只在 C04 为真，前三关整段短路。 */
   function isNight() { return !!(G.level && (G.level.night || (G.level.rules && G.level.rules.night))); }
   /* 波次关：窗口是整关的时间骨架。这个判断只在 C05 为真。 */
@@ -62,13 +65,43 @@
 
   /* 空情关：雷达屏是这一关的主操作面。这个判断只在 C08 为真。 */
   function isAir() { return !!(G.level && G.level.mode === 'air'); }
+  /* 军用仪表皮肤的画布色板，只在 isAir()（空情关 C08）时启用。
+   *
+   * 来源是参考图的座舱警告板：底是纯黑，字是荧光绿，告警是品红，
+   * 警示是琥珀，辅助读数是青。层次靠「字亮、线暗」分出来，不靠底色深浅——
+   * 所以下面每个颜色都配了一个更暗的线色，画框和画字用的是两套。
+   *
+   * 集中成一个对象而不是散在各函数里：同一个色号甲板、停机位、雷达三处都要用，
+   * 散着写以后改一个忘一个，不出一周就对不上。 */
+  var MIL = {
+    /* ---- 字符：三档亮度，够用且不会花 ---- */
+    bright: '#33ff66',    /* 最亮：关键读数、选中的东西 */
+    ink: '#7dffa8',       /* 常态标签 */
+    dim: 'rgba(63,157,99,.75)',  /* 弱字符：刻度、注记 */
+    /* ---- 语义色：只许出现在"该看的地方" ---- */
+    amber: '#ffd400',     /* 注意 / 待办 */
+    red: '#ff0055',       /* 告警 / 失败 */
+    cyan: '#3fffd0',      /* 辅助读数（油、高度这类连续量） */
+    /* ---- 面 ---- */
+    sea: '#000000',
+    grid: 'rgba(51,255,102,.07)',
+    hull: '#04120a',
+    deck: '#07180e',
+    /* ---- 线：一律比字暗一档 ---- */
+    line: 'rgba(51,255,102,.22)',
+    line2: 'rgba(51,255,102,.42)',
+    hullLine: 'rgba(51,255,102,.42)',
+    deckLine: 'rgba(51,255,102,.85)',
+    seam: 'rgba(51,255,102,.14)',
+    ghost: 'rgba(63,157,99,.36)'
+  };
   /* 循环出动关：同一架飞机可以回收后再出击。这个判断只在 C09 为真。
    * 读关卡数据而不是 world，因为重置前就要用它写视图标签。 */
   function isCyclic() { return !!(G.level && G.level.rules && G.level.rules.cyclic); }
   /* 关卡里的来袭批次（C08 才有），供 UI 直接读 */
   function airWaves() { return (G.level && G.level.air && G.level.air.waves) || []; }
   /* 空域参数：读关卡数据而不是读 world.air，
-     因为重置前就要用它写视图标签（那时 world 还是上一关的）。 */
+  因为重置前就要用它写视图标签（那时 world 还是上一关的）。 */
   function airCfg() { return (G.level && G.level.air) || null; }
 
   /* 「能飞的那一步整备做完了吗」：挂弹机看弹药，预警机看设备自检。
@@ -111,7 +144,7 @@
   }
 
   /* 在役弹射位清单：检修的（如 C03 的 1、2 号）不能出现在「滑行到弹射位 …」这类提示里，
-     否则学生会照着提示点一个灰按钮。文案与画布、按钮三处都从这一个来源取。 */
+  否则学生会照着提示点一个灰按钮。文案与画布、按钮三处都从这一个来源取。 */
   function catsOnline() {
     var out = [];
     if (!G.world) return out;
@@ -128,40 +161,48 @@
   /* ------------------------------------------------------------ 启动 */
   function boot() {
     var ids = ['topbar', 'mission-no', 'mission-name', 'mission-clock', 'btn-run', 'btn-reset',
-      'btn-help', 'btn-help-close', 'sel-speed', 'hud-fps', 'left', 'right', 'center', 'log',
-      'scene', 'scene-wrap', 'view-label', 'op-hint', 'panel-task', 'brief-no', 'task-title',
-      'task-subtitle', 'brief-diff', 'brief-min', 'brief-deck', 'brief-desc', 'task-steps',
-      'task-goal-hint', 'task-teach', 'task-quiz', 'btn-answer', 'task-answer', 'runs-count',
-      'runs-list', 'runs-empty', 'btn-runs-clear', 'tel-launched', 'tel-ready', 'tel-deck',
-      'tel-time', 'tel-incidents', 'tel-servicing', 'deck-state', 'instr-bars', 'instr-cap',
-      'sel-tag', 'sel-empty', 'sel-card', 'sel-ops', 'sel-name', 'sel-type', 'sel-state', 'sel-fuel-bar',
-      'sel-fuel', 'sel-ord', 'sel-ord-n', 'sel-hint', 'act-fuel', 'act-arm', 'act-cat1',
-      'act-cat2', 'act-cat3', 'act-launch', 'act-elev', 'act-approach', 'act-waveoff',
-      'act-wire', 'sel-level', 'strip-recover', 'tel-wire-row', 'tel-wire', 'tel-title',
-      'light-bar', 'btn-optics', 'btn-deck-off', 'btn-deck-dim', 'btn-deck-full', 'light-state',
-      'wave-bar', 'wave-slots', 'wave-state',
-      'fire-bar', 'btn-fire-1', 'btn-fire-2', 'btn-fire-3', 'btn-fire-4', 'btn-fire-5', 'fire-state',
-      'act-fold', 'strip-arm-txt', 'sel-ord-k',
-      'act-intercept', 'radar', 'radar-cv', 'radar-mode', 'radar-sweep',
-      'radar-scope', 'radar-rate', 'radar-tracks', 'radar-relay',
-      'radar-friend', 'radar-foe', 'radar-kill', 'radar-leak', 'radar-threat',
-      'tel-launched-k', 'tel-ready-k', 'tel-banner', 'tel-banner-text', 'cell-launched',
-      'cell-ready', 'cell-deck', 'cell-time', 'panel-alarm', 'alarm-list',
-      'alarm-empty', 'alarm-count', 'log-list', 'toast', 'tip', 'help', 'overlay', 'ov-kicker',
-      'ov-time', 'ov-title', 'ov-desc', 'ov-stars', 'ov-launched', 'ov-launched-k', 'ov-used', 'ov-incidents',
-      'btn-replay', 'btn-close-ov',
-      'phase-modal', 'pm-kicker', 'pm-time', 'pm-title', 'pm-desc', 'pm-next', 'btn-phase-go'];
+    'btn-help', 'btn-help-close', 'sel-speed', 'hud-fps', 'left', 'right', 'center', 'dock',
+    'log-float', 'log-head', 'log-count', 'log-toggle', 'log-last',
+    'scene', 'scene-wrap', 'view-label', 'op-hint', 'panel-task', 'brief-no', 'task-title',
+    'task-subtitle', 'brief-diff', 'brief-min', 'brief-deck', 'brief-desc', 'task-steps',
+    'task-goal-hint', 'task-teach', 'task-quiz', 'btn-answer', 'task-answer', 'runs-count',
+    'runs-list', 'runs-empty', 'btn-runs-clear', 'tel-launched', 'tel-ready', 'tel-deck',
+    'tel-time', 'tel-incidents', 'tel-servicing', 'deck-state', 'instr-bars', 'instr-cap',
+    'sel-tag', 'sel-empty', 'sel-card', 'sel-ops', 'sel-name', 'sel-type', 'sel-state', 'sel-fuel-bar',
+    'sel-fuel', 'sel-ord', 'sel-ord-n', 'sel-hint', 'act-fuel', 'act-arm', 'act-cat1',
+    'act-cat2', 'act-cat3', 'act-launch', 'act-elev', 'act-approach', 'act-recall',
+    'act-waveoff',
+    'act-wire', 'sel-level', 'strip-recover', 'tel-wire-row', 'tel-wire', 'tel-title',
+    'light-bar', 'btn-optics', 'btn-deck-off', 'btn-deck-dim', 'btn-deck-full', 'light-state',
+    'wave-bar', 'wave-slots', 'wave-state',
+    'fire-bar', 'btn-fire-1', 'btn-fire-2', 'btn-fire-3', 'btn-fire-4', 'btn-fire-5', 'fire-state',
+    'act-fold', 'strip-arm-txt', 'sel-ord-k',
+    'act-intercept', 'radar', 'radar-cv', 'radar-mode', 'radar-sweep',
+    'radar-scope', 'radar-rate', 'radar-tracks', 'radar-relay', 'radar-name',
+    'radar-friend', 'radar-foe', 'radar-kill', 'radar-leak', 'radar-threat',
+    'tel-launched-k', 'tel-ready-k', 'tel-banner', 'tel-banner-text', 'cell-launched',
+    'cell-ready', 'cell-deck', 'cell-time', 'panel-alarm', 'alarm-list',
+    'alarm-empty', 'alarm-count', 'log-list', 'toast', 'tip', 'help', 'overlay', 'ov-kicker',
+    'ov-time', 'ov-title', 'ov-desc', 'ov-stars', 'ov-launched', 'ov-launched-k', 'ov-used', 'ov-incidents',
+    'btn-replay', 'btn-close-ov',
+    'phase-modal', 'pm-kicker', 'pm-time', 'pm-title', 'pm-desc', 'pm-next', 'btn-phase-go',
+    'status-bar', 'hud-air'];
     var i;
     for (i = 0; i < ids.length; i++) G.el[ids[i].replace(/-/g, '_')] = $(ids[i]);
 
-    G.levels = { c01: root.LEVEL1, c02: root.LEVEL2, c03: root.LEVEL3, c04: root.LEVEL4, c05: root.LEVEL5, c06: root.LEVEL6, c07: root.LEVEL7, c08: root.LEVEL8, c09: root.LEVEL9, c10: root.LEVEL10 };
+    /* 十关的关卡数据在这里一次挂好：切关只是换引用，不重新解析脚本 */
+    G.levels = {
+      c01: root.LEVEL1, c02: root.LEVEL2, c03: root.LEVEL3, c04: root.LEVEL4,
+      c05: root.LEVEL5, c06: root.LEVEL6, c07: root.LEVEL7, c08: root.LEVEL8,
+      c09: root.LEVEL9, c10: root.LEVEL10
+    };
     G.currentId = 'c01';
     G.level = G.levels.c01;
     G.cv = G.el.scene;
     G.ctx = G.cv.getContext('2d');
     G.cam = C.makeCam(G.cv, G.level.field, { pad: 1.02 });
     /* 雷达画布与它的 2d 上下文单独拿一份：主画布的 ctx 每帧都带着相机变换，
-       雷达用的是纯屏幕坐标，混用会画到甲板上去。 */
+    雷达用的是纯屏幕坐标，混用会画到甲板上去。 */
     G.rcv = G.el.radar_cv;
     G.rctx = G.rcv ? G.rcv.getContext('2d') : null;
     G.radarShapes = null;
@@ -206,6 +247,10 @@
     G.level = lv;
     G.cam = C.makeCam(G.cv, lv.field, { pad: 1.02 });
     if (G.el.sel_level) G.el.sel_level.value = id;
+    /* 空情关（C08）单独换一套「军用 CRT」皮肤，其余关卡保持原样。
+     * 只挂一个 body 类，所有样式都写在 css/deck.css 的 .mil 作用域里，
+     * 这样切关时一行 classList.toggle 就能整页换肤，不会漏改。 */
+    if (document.body) document.body.classList.toggle('mil', lv.mode === 'air');
     resetWorld();
     doResize();
   }
@@ -378,7 +423,7 @@
       G.el.op_hint.textContent = '点雷达上的红点选中目标 · 再点「拦截」';
       var asd = W.airStatus();
       addLog('info', '演示态：' + W.airFriendlies().length + ' 架在空中，' + asd.engaged +
-        ' 个目标已被咬住，另一路仍在推（中继' + (asd.relayOn ? '已建立' : '未建立') + '）');
+      ' 个目标已被咬住，另一路仍在推（中继' + (asd.relayOn ? '已建立' : '未建立') + '）');
       sync();
       draw();
       return;
@@ -395,7 +440,7 @@
       for (i = 0; i < 90; i++) G.world.step(1 / 30);
       select(G.world.aircraftById('v2'));
       /* 不暂停：横幅的优先级是「暂停」在最前，一暂停就只剩「空格继续」，
-         而这一页要展示的正是「哪条路被烧断了、队伍在哪」。 */
+      而这一页要展示的正是「哪条路被烧断了、队伍在哪」。 */
       G.el.op_hint.textContent = '点击甲板上的火点派损管队 · 两支队伍只够救两处';
       addLog('info', '演示态：五处起火，两支队伍已派出，挂弹位通道与 1 号弹射位正在灭火');
       sync();
@@ -453,7 +498,7 @@
       G.el.btn_run.textContent = '继续';
       G.el.op_hint.textContent = '同一架已经备好、就在弹射位上 · 点「放飞」就是第二趟';
       addLog('info', '演示态：游隼 03 回收后已重新挂弹、回到 C2，' +
-        '出动 ' + Wc.launched + ' 架次、回收 ' + Wc.recovered + ' 架次');
+      '出动 ' + Wc.launched + ' 架次、回收 ' + Wc.recovered + ' 架次');
       sync();
       draw();
       return;
@@ -523,12 +568,12 @@
       select(sentry || flyer);
       G.state.running = false;
       G.el.op_hint.textContent = sentry && sentry.spec.fold
-        ? '点击飞机下达指令 · 折翼机要先「折起机翼」才能滑行'
-        : '点击飞机下达指令 · 波次要按编成凑齐，不是放够架数就行';
+      ? '点击飞机下达指令 · 折翼机要先「折起机翼」才能滑行'
+      : '点击飞机下达指令 · 波次要按编成凑齐，不是放够架数就行';
       addLog('info', '演示态：第 1 波已放出 ' + (G.world.waves[0].got || 0) + ' / ' +
-        G.world.waves[0].need + '，还差 ' +
-        ((G.world.waves[0].needMap && Object.keys(G.world.waves[0].needMap)[0]) === 'ew08'
-          ? '第 2 波的重锤' : '下一波'));
+      G.world.waves[0].need + '，还差 ' +
+      ((G.world.waves[0].needMap && Object.keys(G.world.waves[0].needMap)[0]) === 'ew08'
+      ? '第 2 波的重锤' : '下一波'));
       sync();
       draw();
       return;
@@ -551,11 +596,11 @@
       for (i = 0; i < 200; i++) G.world.step(1 / 30);
       G.state.running = false;
       G.el.op_hint.textContent = isNight()
-        ? '点击空中飞机选择 · 灯调对了才能放一架降落'
-        : '点击空中飞机选择 · 「允许进场」放一架降落';
+      ? '点击空中飞机选择 · 灯调对了才能放一架降落'
+      : '点击空中飞机选择 · 「允许进场」放一架降落';
       addLog('info', isNight()
-        ? '演示态：助降灯已开、甲板照明调暗，游隼 01 正在进近'
-        : '演示态：游隼 01 正在进近，着舰区已清空');
+      ? '演示态：助降灯已开、甲板照明调暗，游隼 01 正在进近'
+      : '演示态：游隼 01 正在进近，着舰区已清空');
       sync();
       draw();
       return;
@@ -585,7 +630,7 @@
         var i;
         for (i = 0; i < 90; i++) G.world.step(1 / 30);
         addLog('info', '演示态：游隼 04 正在弹射，速度 ' +
-          Math.round(G.world.speedOf(ac) * 3.6) + ' km/h');
+        Math.round(G.world.speedOf(ac) * 3.6) + ' km/h');
       }
     }
     G.state.running = false;
@@ -610,7 +655,7 @@
       while (ac.state === 'approach' && guard++ < 900) G.world.step(1 / 30);
       for (i = 0; i < 36; i++) G.world.step(1 / 30);
       addLog('info', '演示态：游隼 01 拦阻滑跑，速度 ' +
-        Math.round(G.world.speedOf(ac) * 3.6) + ' km/h');
+      Math.round(G.world.speedOf(ac) * 3.6) + ' km/h');
     }
     G.state.running = false;
     G.el.op_hint.textContent = '点击空中飞机选择 · 「允许进场」放一架降落';
@@ -618,7 +663,8 @@
     draw();
   }
 
-  function bindUi() {    var el = G.el;
+  function bindUi() {
+    var el = G.el;
     el.btn_run.addEventListener('click', toggleRun);
     el.btn_reset.addEventListener('click', resetWorld);
     el.btn_help.addEventListener('click', function () { el.help.hidden = false; });
@@ -659,6 +705,7 @@
     el.act_fold.addEventListener('click', function () { tryFold(); });
     el.act_elev.addEventListener('click', function () { tryElevator(); });
     el.act_approach.addEventListener('click', function () { tryApproach(); });
+    el.act_recall.addEventListener('click', function () { tryRecall(); });
     el.act_waveoff.addEventListener('click', function () { tryWaveOff(); });
     el.act_wire.addEventListener('click', function () { tryResetWire(); });
     el.act_intercept.addEventListener('click', function () { tryIntercept(); });
@@ -690,7 +737,7 @@
     G.cv.addEventListener('mousemove', onCanvasMove);
     G.cv.addEventListener('mouseleave', hideTip);
     /* 雷达是第二块画布，单独一套点击：它的坐标是极坐标摊平后的屏幕像素，
-       和甲板相机没有任何关系，混在一个监听里迟早算错。 */
+    和甲板相机没有任何关系，混在一个监听里迟早算错。 */
     if (G.rcv) G.rcv.addEventListener('click', onRadarClick);
 
     document.addEventListener('keydown', onKey);
@@ -705,12 +752,89 @@
         if (ac) { select(ac); }
       }
     });
+    /* 编队条：点一行 = 在甲板上点那架飞机。
+     * 用事件委托而不是给每行挂监听——行是每次换关重建的，
+     * 直接挂会在重建后指向已经扔掉的节点。 */
+    if (el.hud_air) {
+      el.hud_air.addEventListener('click', function (ev) {
+        var row = ev.target && ev.target.closest ? ev.target.closest('.hud-row') : null;
+        if (!row) return;
+        var id = row.getAttribute('data-id');
+        if (!id) return;
+        var ac = G.world.aircraftById(id);
+        if (ac) select(ac);
+      }
+
+      );
+    }
+
+    /* 日志浮窗：拖动 + 收起。
+     * 位置一旦拖过就改用 left/top 记在 style 上（初始是贴右下角），
+     * 拖动时按画布外框夹一下——不夹的话往右拖出画布就再也抓不回来。
+     * 收起后高度只剩标题栏，要重新夹一遍，否则展开时下半截还在画布外面。 */
+    if (el.log_head && el.log_float) {
+      var drag = null;
+      el.log_head.addEventListener('pointerdown', function (ev) {
+        if (ev.target && ev.target.id === 'log-toggle') return;
+        var box = el.log_float;
+        var host = el.scene_wrap || box.parentNode;
+        var b = box.getBoundingClientRect();
+        var hb = host.getBoundingClientRect ? host.getBoundingClientRect() : { left: 0, top: 0 };
+        drag = {
+          dx: (ev.clientX || 0) - (b.left - hb.left),
+          dy: (ev.clientY || 0) - (b.top - hb.top),
+          w: b.width, h: b.height
+        };
+        box.style.left = (b.left - hb.left) + 'px';
+        box.style.top = (b.top - hb.top) + 'px';
+        box.style.right = 'auto';
+        box.style.bottom = 'auto';
+        box.classList.add('dragging');
+        if (ev.preventDefault) ev.preventDefault();
+      });
+      document.addEventListener('pointermove', function (ev) {
+        if (!drag) return;
+        var box = el.log_float;
+        var host = el.scene_wrap || box.parentNode;
+        var hb = host.getBoundingClientRect ? host.getBoundingClientRect() : { width: 0, height: 0 };
+        var x = (ev.clientX || 0) - drag.dx;
+        var y = (ev.clientY || 0) - drag.dy;
+        var maxX = Math.max(0, (hb.width || 0) - drag.w - 4);
+        var maxY = Math.max(0, (hb.height || 0) - drag.h - 4);
+        box.style.left = Math.min(Math.max(4, x), maxX) + 'px';
+        box.style.top = Math.min(Math.max(4, y), maxY) + 'px';
+      });
+      document.addEventListener('pointerup', function () {
+        if (!drag) return;
+        drag = null;
+        el.log_float.classList.remove('dragging');
+      });
+      el.log_toggle.addEventListener('click', function () {
+        var on = el.log_float.classList.toggle('collapsed');
+        el.log_toggle.textContent = on ? '展开' : '收起';
+        clampFloat();
+      });
+    }
   }
 
+  /* 把浮窗夹回画布可视范围。只有被拖动过（style.left 有值）才需要管，
+   * 没拖过的浮窗靠 right/bottom 自己贴边，窗口变窄时也跟着变。 */
+  function clampFloat() {
+    var el = G.el, box = el.log_float;
+    if (!box || !box.style || !box.style.left) return;
+    var host = el.scene_wrap || box.parentNode;
+    var hb = host.getBoundingClientRect ? host.getBoundingClientRect() : null;
+    if (!hb) return;
+    var w = box.offsetWidth || 0, h = box.offsetHeight || 0;
+    var x = Math.min(Math.max(4, parseFloat(box.style.left) || 0), Math.max(0, hb.width - w - 4));
+    var y = Math.min(Math.max(4, parseFloat(box.style.top) || 0), Math.max(0, hb.height - h - 4));
+    box.style.left = x + 'px';
+    box.style.top = y + 'px';
+  }
   /* ------------------------------------------------------------ 重置 */
   function resetWorld() {
     var el = G.el, recover = G.level.mode === 'recover', mixed = G.level.mode === 'mixed',
-        wave = G.level.mode === 'wave', fire = isFire(), air = isAir();
+    wave = G.level.mode === 'wave', fire = isFire(), air = isAir();
     G.world = new K.World(G.level);
     G.sel = null;
     G.selTarget = null;
@@ -746,55 +870,66 @@
     el.tel_title.textContent = air ? '空情遥测' : (fire ? '损管遥测' : (wave ? '波次遥测' : (mixed ? '放收遥测' : (recover ? '回收遥测' : '甲板遥测'))));
     el.tel_launched_k.textContent = wave ? '已放飞' : (mixed ? '已放飞' : (recover ? '已回收' : '已放飞'));
     el.tel_ready_k.textContent = air ? '击落' : (fire ? '已灭火' : (wave
-      ? '本波进度'
-      : (mixed ? '已回收' : (recover ? '空中待回收' : '可出动'))));
+    ? '本波进度'
+    : (mixed ? '已回收' : (recover ? '空中待回收' : '可出动'))));
     el.strip_recover.hidden = !(recover || mixed);
     /* 图例里的「挂弹位」跟着机种改口：本关有电子战机时它是「整备位」 */
     if (el.strip_arm_txt) el.strip_arm_txt.textContent = hasServiceNode() ? '整备 / 挂弹位' : '挂弹位';
-    el.tel_wire_row.hidden = !(recover || mixed);
+    /* 拦阻索读数：只要这一关收得回飞机就要看得见。返航九关通用之后，
+     * 任何一关都可能接一架回来，而接完一架拦阻索就被拉出去了——
+     * 那行字是玩家唯一能看出「为什么接不了下一架」的地方。
+     * （回收图例仍只给回收/交替关：它讲的是「空中待机梯队」，
+     * 其它关能收机，但没有「排队等进场」这件事。） */
+    if (el.tel_wire_row) el.tel_wire_row.hidden = !hasGear();
     el.light_bar.hidden = !isNight();
     el.wave_bar.hidden = !wave;
     el.fire_bar.hidden = !fire;
     /* 空情关才把雷达从底栏里亮出来。其余关它整个 hidden，
-       连布局都不参与——底栏宽度有限，多一块不用的面板就是多挤一行日志。 */
-    el.radar.hidden = !air;
+    连布局都不参与——底栏宽度有限，多一块不用的面板就是多挤一行日志。 */
+    /* 雷达九关常驻。底栏现在只剩它这一块：空情关看敌人，
+     * 其余关看「甲板外面还有几架、在哪个方位」。
+     * 藏起来会让底栏整条消失（#dock 的 :not(:has()) 规则），
+     * 画布白白矮一截，而雷达本身对每一关都有话可说。 */
+    el.radar.hidden = false;
     G.radarShapes = null;
     G.radarTrail = {};
     G.trackKey = null;
     el.instr_cap.textContent = air ? '出动进度' : (wave ? '出动进度' : (mixed ? '放收进度' : (recover ? '回收进度' : '出动进度')));
     /* 分幕剧本（C10）自带幕名：世界建好就带第一幕投影，视图标签直接用它 */
     el.view_label.textContent = (G.world && G.world.phases)
-      ? 'CV-08 · 毕业考 · 第 ' + (G.world.phaseIdx + 1) + ' 幕 · ' + (G.world.ph ? G.world.ph.name : '')
-      : isNight()
-      ? 'CV-08 · 第 3 甲板 · 夜间回收'
-      : air
-        ? 'CV-08 · 第 3 甲板 · 空中警戒'
-        : fire
-          ? 'CV-08 · 第 3 甲板 · 带伤作业'
-          : (isCyclic()
-            ? 'CV-08 · 第 3 甲板 · 循环出动'
-            : wave
-              ? 'CV-08 · 第 3 甲板 · 波次出动'
-              : (mixed
-                ? 'CV-08 · 第 3 甲板 · 放收交替'
-                : (recover
-                  ? 'CV-08 · 第 3 甲板 · 回收作业'
-                  : 'CV-08 · 第 3 甲板 · 俯视')));
+    ? 'CV-08 · 毕业考 · 第 ' + (G.world.phaseIdx + 1) + ' 幕 · ' + (G.world.ph ? G.world.ph.name : '')
+    : isNight()
+    ? 'CV-08 · 第 3 甲板 · 夜间回收'
+    : air
+    ? 'CV-08 · 第 3 甲板 · 空中警戒'
+    : fire
+    ? 'CV-08 · 第 3 甲板 · 带伤作业'
+    : (isCyclic()
+    ? 'CV-08 · 第 3 甲板 · 循环出动'
+    : wave
+    ? 'CV-08 · 第 3 甲板 · 波次出动'
+    : (mixed
+    ? 'CV-08 · 第 3 甲板 · 放收交替'
+    : (recover
+    ? 'CV-08 · 第 3 甲板 · 回收作业'
+    : 'CV-08 · 第 3 甲板 · 俯视')));
 
     el.btn_run.textContent = '开始';
     el.btn_run.classList.remove('on');
     el.log_list.innerHTML = '';
+    if (el.log_count) el.log_count.textContent = '0';
+    if (el.log_last) el.log_last.textContent = '等待开始';
     var tail = fire
-      ? ' · ' + firesOf().length + ' 处起火点，损管队 ' + ((G.level.dc && G.level.dc.teams) || 2) + ' 支'
-      : (air
-        ? ' · ' + airWaves().length + ' 批来袭，' + ((G.level.air && G.level.air.sectors) || 4) + ' 个扇区'
-        : (wave
-          ? ' · ' + wavesOf().length + ' 个波次窗口，共 ' + G.world.aircraft.length + ' 架'
-          : (mixed
-            ? ' · 放飞 ' + (G.level.launchGoal || 3) + ' 架 + 回收 ' + (G.level.recoverGoal || 3) + ' 架'
-            : (recover
-              ? ' · 回收全部 ' + (G.level.recoverGoal || 4) + ' 架'
-              : ' · 放飞全部 ' + G.world.aircraft.length + ' 架'))));
+    ? ' · ' + firesOf().length + ' 处起火点，损管队 ' + ((G.level.dc && G.level.dc.teams) || 2) + ' 支'
+    : (air
+    ? ' · ' + airWaves().length + ' 批来袭，' + ((G.level.air && G.level.air.sectors) || 4) + ' 个扇区'
+    : (wave
+    ? ' · ' + wavesOf().length + ' 个波次窗口，共 ' + G.world.aircraft.length + ' 架'
+    : (mixed
+    ? ' · 放飞 ' + (G.level.launchGoal || 3) + ' 架 + 回收 ' + (G.level.recoverGoal || 3) + ' 架'
+    : (recover
+    ? ' · 回收全部 ' + (G.level.recoverGoal || 4) + ' 架'
+    : ' · 放飞全部 ' + G.world.aircraft.length + ' 架'))));
     addLog('info', G.level.no + ' ' + G.level.name + ' · 时限 ' + fmtTime(G.level.timeLimit) + tail);
     renderAlarms();
 
@@ -905,7 +1040,7 @@
   }
 
   /* 折叠翼：哨兵独有的甲板动作。展开/折起都是就地动作，不改状态机，
-     所以在弹射位上发现机翼还折着，可以直接点一次展开再弹。 */
+  所以在弹射位上发现机翼还折着，可以直接点一次展开再弹。 */
   function tryFold() {
     var ac = G.sel;
     if (!ac) { toast('先选择一架飞机'); return; }
@@ -947,6 +1082,21 @@
     draw();
   }
 
+  /* 返航：把已经飞出去的飞机叫回等待航线。
+   * 前七关原本没有这一步——飞机弹出去就飞出画面，除了 C08 的拦截和
+   * C09 的循环，中间没有任何能对它下指令的时机。按钮只在「这架已经升空
+   * 且这一关有着舰几何」时出现，其余时候藏起来，避免点了没反应。 */
+  function tryRecall() {
+    var ac = G.sel;
+    if (!ac) { toast('先选择空中的飞机'); return; }
+    var r = G.world.recall(ac);
+    if (!r.ok) { toast(r.msg); return; }
+    addLog('info', ac.callsign + ' 返航');
+    toast(ac.callsign + ' 返航，回到等待航线');
+    sync();
+    draw();
+  }
+
   /* 回收：复飞 */
   function tryWaveOff() {
     var ac = G.sel;
@@ -977,7 +1127,7 @@
   }
 
   /* 损管：派一支队伍去某处火。idx 是关卡 fires 数组下标，
-     已经有队伍在路上的火点再点一次就是撤回——这是玩家唯一的撤销手段。 */
+  已经有队伍在路上的火点再点一次就是撤回——这是玩家唯一的撤销手段。 */
   function tryDispatch(idx) {
     var w = G.world, f = w.fires && w.fires[idx];
     if (!f) return;
@@ -1048,7 +1198,7 @@
   function applyPhaseUI() {
     var el = G.el, level = G.level, world = G.world;
     var recover = level.mode === 'recover', mixed = level.mode === 'mixed',
-        wave = level.mode === 'wave', fire = isFire(), air = isAir();
+    wave = level.mode === 'wave', fire = isFire(), air = isAir();
 
     el.brief_no.textContent = level.no;
     el.task_title.textContent = level.name;
@@ -1063,21 +1213,21 @@
     el.tel_title.textContent = air ? '空情遥测' : (fire ? '损管遥测' : (wave ? '波次遥测' : (mixed ? '放收遥测' : (recover ? '回收遥测' : '甲板遥测'))));
     el.tel_launched_k.textContent = recover ? '已回收' : '已放飞';
     el.tel_ready_k.textContent = air ? '击落' : (fire ? '已灭火' : (wave
-      ? '本波进度'
-      : (mixed ? '已回收' : (recover ? '空中待回收' : '可出动'))));
+    ? '本波进度'
+    : (mixed ? '已回收' : (recover ? '空中待回收' : '可出动'))));
     el.strip_recover.hidden = !(recover || mixed);
-    el.tel_wire_row.hidden = !(recover || mixed);
+    el.tel_wire_row.hidden = !hasGear();
     el.light_bar.hidden = !isNight();
     el.wave_bar.hidden = !wave;
     el.fire_bar.hidden = !fire;
-    el.radar.hidden = !air;
+    el.radar.hidden = false;
     G.radarShapes = null;
     G.radarTrail = {};
     G.trackKey = null;
     el.instr_cap.textContent = mixed ? '放收进度' : (recover ? '回收进度' : '出动进度');
     el.view_label.textContent = world.phases
-      ? 'CV-08 · 毕业考 · 第 ' + (world.phaseIdx + 1) + ' 幕 · ' + (world.ph ? world.ph.name : '')
-      : el.view_label.textContent;
+    ? 'CV-08 · 毕业考 · 第 ' + (world.phaseIdx + 1) + ' 幕 · ' + (world.ph ? world.ph.name : '')
+    : el.view_label.textContent;
 
     buildSteps();
     sync();
@@ -1098,9 +1248,18 @@
     row.appendChild(t);
     row.appendChild(k);
     row.appendChild(m);
-    el.log_list.appendChild(row);
-    while (el.log_list.children.length > 80) el.log_list.removeChild(el.log_list.firstChild);
-    el.log_list.scrollTop = el.log_list.scrollHeight;
+    var box = el.log_list;
+    /* 浮窗里的日志：只有在用户本来就在底部时才跟着滚。
+     * 摊在底栏时永远滚到底没问题；浮窗只有十来行高，
+     * 想往上翻两级看前一分钟，新来一条就把视线弹回底部等于读不了。 */
+    var atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 24;
+    box.appendChild(row);
+    while (box.children.length > 80) box.removeChild(box.firstChild);
+    if (atBottom) box.scrollTop = box.scrollHeight;
+    if (el.log_count) el.log_count.textContent = String(box.children.length);
+    /* 收起态下只有这一行可见，所以它必须每一条都跟着换。
+     * 截断交给 CSS（单行省略），这里不手工砍字——砍了就没法从 title 读全。 */
+    if (el.log_last) el.log_last.textContent = 'T+' + fmtTime(G.world ? G.world.t : 0) + ' ' + msg;
   }
 
   function addAlarm(msg, acId) {
@@ -1166,16 +1325,16 @@
         var sw = snap.wave;
         var sm = sw.missing || [];
         el.tel_ready.textContent = sw.got + ' / ' + sw.need +
-          (sm.length ? ' · 缺 ' + sm.map(function (m) {
-            return specShort(m.typeId) + ' ×' + m.left;
-          }).join('、') : '');
+        (sm.length ? ' · 缺 ' + sm.map(function (m) {
+          return specShort(m.typeId) + ' ×' + m.left;
+        }).join('、') : '');
       } else {
         el.tel_ready.textContent = '--';
       }
     } else {
       el.tel_launched.textContent = recover
-        ? snap.recovered + ' / ' + snap.goal
-        : snap.launched + ' / ' + snap.total;
+      ? snap.recovered + ' / ' + snap.goal
+      : snap.launched + ' / ' + snap.total;
       el.tel_ready.textContent = recover ? String(snap.air) : String(snap.ready);
     }
     el.tel_deck.textContent = snap.deck + ' / ' + snap.hangar;
@@ -1184,18 +1343,18 @@
     el.tel_servicing.textContent = String(snap.servicing);
     if (recover) {
       var wireTxt = snap.wireTimer > 0
-        ? '重设 ' + Math.ceil(snap.wireTimer) + 's'
-        : (snap.wireReady ? '就绪' : '待重设');
+      ? '重设 ' + Math.ceil(snap.wireTimer) + 's'
+      : (snap.wireReady ? '就绪' : '待重设');
       /* 交替关额外提示：着力舰带的弹射器有人，着舰带就废了 */
       if (mixed && snap.landingCat) {
         wireTxt += snap.catOnDeck
-          ? ' · 弹射位 3 占用'
-          : ' · 着舰带空';
+        ? ' · 弹射位 3 占用'
+        : ' · 着舰带空';
       }
       el.tel_wire.textContent = wireTxt;
     }
     el.deck_state.textContent = snap.over ? (snap.won ? '完成' : '失败')
-      : (snap.incidents > 0 ? '注意' : '正常');
+    : (snap.incidents > 0 ? '注意' : '正常');
 
     /* 单元格状态：只有真正需要注意的格子才变色，避免整屏都在报警 */
     setCellState('cell_launched', snap.over && !snap.won ? 'bad' : '');
@@ -1211,7 +1370,7 @@
       /* 波次关：本波进度没满就一直是 warn，时间格由通用逻辑接管 */
       var ws0 = snap.wave;
       setCellState('cell_ready', ws0 && ws0.state === 'open' ? 'warn'
-        : (ws0 && ws0.state === 'failed' ? 'bad' : ''));
+      : (ws0 && ws0.state === 'failed' ? 'bad' : ''));
       setCellState('cell_launched', snap.wasted > 0 ? 'warn' : '');
     } else if (recover) {
       setCellState('cell_ready', snap.air > 0 ? '' : 'warn');
@@ -1226,6 +1385,7 @@
     syncSteps(snap);
     syncSelected();
     syncInstr(snap);
+    syncHud();
     /* 雷达读数跟遥测走同一个节拍：读数归 sync，图形归 drawRadar。
      * 两处都调一次会在同一帧重复写 DOM，也会让「点一下红点」这种不推进时间的
      * 动作只能等下一帧才看到读数变化。 */
@@ -1294,9 +1454,9 @@
     var miss = ws.missing || [];
     if (miss.length) {
       return ws.got + ' / ' + ws.need + ' · 还剩 ' + Math.ceil(ws.left) + ' s' +
-        '（缺 ' + miss.map(function (m) {
-          return specShort(m.typeId) + ' ×' + m.left;
-        }).join('、') + '）';
+      '（缺 ' + miss.map(function (m) {
+        return specShort(m.typeId) + ' ×' + m.left;
+      }).join('、') + '）';
     }
     return ws.got + ' / ' + ws.need + ' · 还剩 ' + Math.ceil(ws.left) + ' s';
   }
@@ -1326,9 +1486,9 @@
       slot.box.hidden = false;
       slot.name.textContent = waveSlotName(i);
       tone = ws.state === 'done' ? 'done'
-        : ws.state === 'failed' ? 'failed'
-          : ws.state === 'open' ? 'open'
-            : ws.state === 'blocked' ? 'blocked' : 'wait';
+      : ws.state === 'failed' ? 'failed'
+      : ws.state === 'open' ? 'open'
+      : ws.state === 'blocked' ? 'blocked' : 'wait';
       slot.box.className = 'wv ' + tone;
       slot.txt.textContent = waveSlotText(ws);
     }
@@ -1344,8 +1504,8 @@
       var cs = w.waveStatus(aw);
       st.className = 'lb-state ' + (cs.state === 'open' ? 'warn' : '');
       st.textContent = cs.state === 'open'
-        ? '第 ' + (aw + 1) + ' 波开窗中'
-        : '等第 ' + (aw + 1) + ' 波';
+      ? '第 ' + (aw + 1) + ' 波开窗中'
+      : '等第 ' + (aw + 1) + ' 波';
       if (snap.wasted > 0) st.textContent += ' · 白放 ' + snap.wasted;
     }
   }
@@ -1384,7 +1544,7 @@
     } else {
       st.className = 'lb-state ' + (snap.fires > 0 ? (snap.teamsIdle === 0 ? 'bad' : 'warn') : '');
       st.textContent = '火 ' + snap.fires + ' · 待命队 ' + snap.teamsIdle +
-        ' · 可用弹射位 ' + cats.length;
+      ' · 可用弹射位 ' + cats.length;
     }
   }
 
@@ -1402,16 +1562,16 @@
       if (snap.won) {
         cls += ' good';
         msg = air ? '放飞 ' + snap.launched + ' 架 · 击落 ' + as0.kills + ' · 突防 ' + as0.leaked + ' · 任务完成'
-          : mixed ? '放飞 ' + snap.launched + ' 架 · 回收 ' + snap.recovered + ' 架 · 任务完成'
-            : recover ? '全部飞机已回收 · 任务完成' : '四机全部升空 · 任务完成';
+        : mixed ? '放飞 ' + snap.launched + ' 架 · 回收 ' + snap.recovered + ' 架 · 任务完成'
+        : recover ? '全部飞机已回收 · 任务完成' : '四机全部升空 · 任务完成';
       } else {
         cls += ' bad';
         msg = '任务失败：' + (air
-          ? (as0.leakedOut ? '突防 ' + as0.leaked + ' 架，超过容许的 ' + as0.maxLeak + ' 架'
-            : '只放飞 ' + snap.launched + '/' + snap.launchGoal + '、空情未清空')
-          : mixed
-            ? '只放飞 ' + snap.launched + '/' + snap.launchGoal + '、回收 ' + snap.recovered + '/' + snap.recoverGoal
-            : recover ? '仍有飞机在空中' : '未能在时限内放飞');
+        ? (as0.leakedOut ? '突防 ' + as0.leaked + ' 架，超过容许的 ' + as0.maxLeak + ' 架'
+        : '只放飞 ' + snap.launched + '/' + snap.launchGoal + '、空情未清空')
+        : mixed
+        ? '只放飞 ' + snap.launched + '/' + snap.launchGoal + '、回收 ' + snap.recovered + '/' + snap.recoverGoal
+        : recover ? '仍有飞机在空中' : '未能在时限内放飞');
       }
     } else if (!G.state.running) {
       if (snap.t === 0) msg = '点「开始」或按空格 → 然后先选一架飞机';
@@ -1442,23 +1602,23 @@
       } else if (needRecover && snap.wireTimer > 0) {
         cls += ' warn'; msg = '拦阻索重设中 · 还需 ' + Math.ceil(snap.wireTimer) + ' 秒';
       } else if (needRecover && snap.catOnDeck &&
-        mBlocked && mBlocked.id === snap.catOnDeck.id) {
+      mBlocked && mBlocked.id === snap.catOnDeck.id) {
         /* 占着跑道的正是弹射位 3 上那架：这时该说「先弹走」，而不是「先滑离」 */
         var cd0 = snap.catOnDeck;
         cls += ' warn';
         msg = (cd0.fuel >= 100 && isPrepped(cd0))
-          ? cd0.callsign + ' 在弹射位 3（着舰带上）· 先弹走它再谈接机'
-          : cd0.callsign + ' 占着弹射位 3 · 补齐燃油' + (cd0.spec && cd0.spec.service ? '与设备自检' : '挂弹') + '或挪开';
+        ? cd0.callsign + ' 在弹射位 3（着舰带上）· 先弹走它再谈接机'
+        : cd0.callsign + ' 占着弹射位 3 · 补齐燃油' + (cd0.spec && cd0.spec.service ? '与设备自检' : '挂弹') + '或挪开';
       } else if (needRecover && mBlocked && mBlocked !== null) {
         cls += ' bad'; msg = '着舰带被占 · 先把 ' + mBlocked.callsign + ' 滑离';
       } else if (needRecover && lowFuel && lowFuel.fuel < 40) {
         cls += ' warn'; msg = lowFuel.callsign + ' 油量 ' + Math.round(lowFuel.fuel) +
-          '% · 让出着舰带，准备接它';
+        '% · 让出着舰带，准备接它';
       } else if (needLaunch && snap.catOnDeck) {
         var cd = snap.catOnDeck;
         msg = (cd.fuel >= 100 && isPrepped(cd))
-          ? cd.callsign + ' 在弹射位 3（着舰带上）· 先弹走它再谈接机'
-          : cd.callsign + ' 占着弹射位 3 · 补齐燃油' + (cd.spec && cd.spec.service ? '与设备自检' : '挂弹') + '或挪开';
+        ? cd.callsign + ' 在弹射位 3（着舰带上）· 先弹走它再谈接机'
+        : cd.callsign + ' 占着弹射位 3 · 补齐燃油' + (cd.spec && cd.spec.service ? '与设备自检' : '挂弹') + '或挪开';
         cls += ' warn';
       } else if (needRecover && wireIdle) {
         msg = '着舰带已空 · 选中空中飞机点「允许进场」';
@@ -1514,7 +1674,7 @@
       } else if (ws.state === 'wait') {
         cls += ' warn';
         msg = '第 ' + (aw + 1) + ' 波 ' + Math.ceil(ws.until) + ' 秒后开窗' +
-          (prepTxt ? ' · ' + prepTxt : ' · 先把飞机挪到位');
+        (prepTxt ? ' · ' + prepTxt : ' · 先把飞机挪到位');
         /* 已经白放过，就把这笔账挂在最显眼的地方——等着开窗的时候
          * 玩家最需要知道的是「刚才有一架白飞了」，而不是只剩几秒。 */
         if (snap.wasted > 0) msg = '已白放 ' + snap.wasted + ' 架 · ' + msg;
@@ -1525,10 +1685,10 @@
       } else if (snap.wasted > 0) {
         cls += ' warn';
         msg = '第 ' + (aw + 1) + ' 波 ' + ws.got + ' / ' + ws.need +
-          ' · 已白放 ' + snap.wasted + ' 架' + (missTxt ? '（还缺 ' + missTxt + '）' : '');
+        ' · 已白放 ' + snap.wasted + ' 架' + (missTxt ? '（还缺 ' + missTxt + '）' : '');
       } else {
         msg = '第 ' + (aw + 1) + ' 波开窗中（' + ws.got + ' / ' + ws.need +
-          (missTxt ? ' · 缺 ' + missTxt : '') + '）· 还剩 ' + Math.ceil(ws.left) + ' 秒';
+        (missTxt ? ' · 缺 ' + missTxt : '') + '）· 还剩 ' + Math.ceil(ws.left) + ' 秒';
       }
     } else if (air) {
       /* 空情关：横幅要说的是「现在有没有威胁、够不够人去拦」，
@@ -1548,11 +1708,11 @@
       } else if (live > 0 && free === 0) {
         cls += ' bad';
         msg = '空中有 ' + live + ' 个目标，手上没有能动的飞机' +
-          (lowOrd > 0 ? '（' + lowOrd + ' 架弹打完）' : '（都在转场或拦截中）');
+        (lowOrd > 0 ? '（' + lowOrd + ' 架弹打完）' : '（都在转场或拦截中）');
       } else if (live > 0) {
         cls += ' warn';
         msg = '空中有 ' + live + ' 个目标 · 可动 ' + free + ' 架' +
-          (eng > 0 ? '（' + eng + ' 架正在拦截）' : '') + ' · 点雷达上的红点选中';
+        (eng > 0 ? '（' + eng + ' 架正在拦截）' : '') + ' · 点雷达上的红点选中';
       } else if (as.cleared && snap.launched >= snap.launchGoal) {
         cls += ' good'; msg = '空情清空 · 三批来袭全部处理';
       } else {
@@ -1580,7 +1740,7 @@
         cls += ' warn'; msg = snap.fires + ' 处火还在烧 · 两支队伍都在处置中';
       } else if (snap.fires > 0) {
         cls += ' warn'; msg = snap.fires + ' 处火未灭 · 点甲板上的火点派队伍（还有 ' +
-          snap.teamsIdle + ' 支待命）';
+        snap.teamsIdle + ' 支待命）';
       } else if (snap.launched < snap.total) {
         msg = '火都灭了 · 选中甲板飞机，整备后滑往' + catListText() + ' 放飞';
       } else {
@@ -1592,14 +1752,14 @@
       var ac = G.sel;
       if (ac.state === 'atCat') {
         msg = (ac.fuel >= 100 && isPrepped(ac)) ? '已就位 · 点「放飞」'
-          : (ac.spec && ac.spec.service ? '燃油或设备自检不足 · 补齐后再放飞' : '燃油或挂弹不足 · 补齐后再放飞');
+        : (ac.spec && ac.spec.service ? '燃油或设备自检不足 · 补齐后再放飞' : '燃油或挂弹不足 · 补齐后再放飞');
         if (!(ac.fuel >= 100 && isPrepped(ac))) cls += ' warn';
       } else if (ac.fuel < 100) { cls += ' warn'; msg = ac.callsign + ' 燃油 ' + Math.round(ac.fuel) + '% · 先去加油位'; }
       else if (!isPrepped(ac)) {
         cls += ' warn';
         msg = ac.spec && ac.spec.service
-          ? ac.callsign + ' 设备未自检 · 先去整备位'
-          : ac.callsign + ' 未挂弹 · 先去挂弹位';
+        ? ac.callsign + ' 设备未自检 · 先去整备位'
+        : ac.callsign + ' 未挂弹 · 先去挂弹位';
       } else { msg = ac.callsign + ' 已整备 · 滑行到' + catListText(); }
     } else if (snap.ready > 0) {
       msg = '有 ' + snap.ready + ' 架已整备 · 选中后滑往弹射位';
@@ -1636,7 +1796,7 @@
         ac = w.aircraft[i];
         if (!Object.prototype.hasOwnProperty.call(wv.needMap, ac.typeId)) continue;
         if (ac.state === 'airborne' || ac.state === 'launching' ||
-            ac.state === 'hangar' || ac.state === 'elevating') continue;
+        ac.state === 'hangar' || ac.state === 'elevating') continue;
         any = true;
         if (!(ac.fuel >= 100 && w.isPrepped(ac))) return false;
       }
@@ -1657,7 +1817,7 @@
         ac = w.aircraft[i];
         if (!Object.prototype.hasOwnProperty.call(wv.needMap, ac.typeId)) continue;
         if (ac.state === 'airborne' || ac.state === 'launching' ||
-            ac.state === 'hangar' || ac.state === 'elevating') continue;
+        ac.state === 'hangar' || ac.state === 'elevating') continue;
         if (ac.fuel >= 100 && w.isPrepped(ac)) continue;
         any = true;
         if (pending.length < 2) pending.push(ac.callsign);
@@ -1670,8 +1830,8 @@
 
   function syncSteps(snap) {
     var el = G.el, st = G.world.stats, recover = G.level.mode === 'recover',
-      mixed = G.level.mode === 'mixed', wave = G.level.mode === 'wave',
-      fire = isFire(), air = isAir();
+    mixed = G.level.mode === 'mixed', wave = G.level.mode === 'wave',
+    fire = isFire(), air = isAir();
     var done;
     if (air) {
       /* 空情关五步：放够三架 → 升空的都带弹 → 真正拦到过 → 突防没超额 → 空情清空。
@@ -1742,7 +1902,7 @@
         wire: st.firstWire,
         vacate: st.vacated,
         all: G.world.launched >= (G.level.launchGoal || 3) &&
-          G.world.recovered >= (G.level.recoverGoal || 3)
+        G.world.recovered >= (G.level.recoverGoal || 3)
       };
       done.clear = !G.world.landingBlockedBy(null);
       if (done.clear && G.world.t > 5) st.clearShown = true;
@@ -1765,7 +1925,7 @@
         all: G.world.recovered >= (G.level.recoverGoal || 4)
       };
       /* 夜间关多一步「把灯光调到可进场条件」：不只看有没有动过开关，
-         还要此刻真的满足条件——继电器跳闸会把这一步重新变回未完成。 */
+      还要此刻真的满足条件——继电器跳闸会把这一步重新变回未完成。 */
       if (isNight()) done.lights = G.world.lightCheck().ok;
       /* 着舰区是否已清空（实时判定） */
       done.clear = !G.world.landingBlockedBy(null);
@@ -1803,18 +1963,18 @@
          * 「放了 3 架没带眼睛」——不写出来，那三架会显示成已完成。 */
         var gg4 = G.level.guardGoal || 0;
         el.task_goal_hint.textContent = '目标：' + lim3 + ' 内放出 ' + ag + ' 架' +
-          (gg4 ? '（含预警机 ' + (asg.guardUp || 0) + ' / ' + gg4 + '）' : '') +
-          '、突防不超过 ' + (asg.maxLeak == null ? 2 : asg.maxLeak) + ' 架（已放 ' +
-          G.world.launched + ' / ' + ag + '，击落 ' + (asg.kills || 0) +
-          '，突防 ' + (asg.leaked || 0) + '）。';
+        (gg4 ? '（含预警机 ' + (asg.guardUp || 0) + ' / ' + gg4 + '）' : '') +
+        '、突防不超过 ' + (asg.maxLeak == null ? 2 : asg.maxLeak) + ' 架（已放 ' +
+        G.world.launched + ' / ' + ag + '，击落 ' + (asg.kills || 0) +
+        '，突防 ' + (asg.leaked || 0) + '）。';
       } else if (mixed) {
         var lg3 = G.level.launchGoal || 3, rg3 = G.level.recoverGoal || 3;
         if (G.world.launched >= lg3 && G.world.recovered >= rg3) {
           el.task_goal_hint.textContent = '放 ' + lg3 + ' 收 ' + rg3 + ' 都已达成 · 任务完成';
         } else {
           el.task_goal_hint.textContent = '目标：' + lim3 + ' 内放飞 ' + lg3 +
-            ' 架 + 回收 ' + rg3 + ' 架（已放 ' + G.world.launched + '、已收 ' +
-            G.world.recovered + '，空中 ' + G.world.airborneCount() + '）。';
+          ' 架 + 回收 ' + rg3 + ' 架（已放 ' + G.world.launched + '、已收 ' +
+          G.world.recovered + '，空中 ' + G.world.airborneCount() + '）。';
         }
       } else if (recover) {
         var goal = G.level.recoverGoal || 4;
@@ -1822,22 +1982,22 @@
           el.task_goal_hint.textContent = '全部飞机已回收 · 任务完成';
         } else {
           el.task_goal_hint.textContent = '目标：' + lim3 + ' 内回收 ' +
-            goal + ' 架（已收 ' + G.world.recovered + ' 架，空中 ' +
-            G.world.airborneCount() + ' 架）。';
+          goal + ' 架（已收 ' + G.world.recovered + ' 架，空中 ' +
+          G.world.airborneCount() + ' 架）。';
         }
       } else if (wave) {
         el.task_goal_hint.textContent = '目标：' + lim3 + ' 内完成 ' +
-          G.world.waves.length + ' 个波次（已放 ' + G.world.launched + ' / ' +
-          G.world.total() + ' 架，白放 ' + G.world.wasted + ' 架）。';
+        G.world.waves.length + ' 个波次（已放 ' + G.world.launched + ' / ' +
+        G.world.total() + ' 架，白放 ' + G.world.wasted + ' 架）。';
       } else if (fire) {
         el.task_goal_hint.textContent = '目标：' + lim3 + ' 内放飞 ' +
-          G.world.total() + ' 架（已放 ' + G.world.launched + ' 架，起火 ' +
-          G.world.activeFires().length + ' 处，待命队 ' + G.world.idleTeams().length + ' 支）。';
+        G.world.total() + ' 架（已放 ' + G.world.launched + ' 架，起火 ' +
+        G.world.activeFires().length + ' 处，待命队 ' + G.world.idleTeams().length + ' 支）。';
       } else if (G.world.launched >= G.world.total()) {
         el.task_goal_hint.textContent = '全部飞机已升空 · 任务完成';
       } else {
         el.task_goal_hint.textContent = '目标：' + lim3 + ' 内放飞 ' +
-          G.world.total() + ' 架（已放 ' + G.world.launched + ' 架）。';
+        G.world.total() + ' 架（已放 ' + G.world.launched + ' 架）。';
       }
     }
   }
@@ -1870,16 +2030,17 @@
     var wave = G.level.mode === 'wave';
     var inLanding = G.world.inLandingArea(ac);
     el.sel_tag.textContent = ac.state === 'airborne' ? '升空'
-      : (ac.state === 'holding' || ac.state === 'approach' || ac.state === 'rollout') ? '空中'
-      : ac.state === 'landed' ? '已回收'
-      : ac.state === 'ditched' ? '迫降' : '甲板';
+    : (ac.state === 'holding' || ac.state === 'approach' || ac.state === 'rollout') ? '空中'
+    : ac.state === 'landed' ? '已回收'
+    : ac.state === 'ditched' ? '迫降' : '甲板';
     el.sel_name.textContent = ac.callsign;
     el.sel_type.textContent = ac.type;
     el.sel_state.textContent = G.world.stateText(ac);
-    el.sel_state.style.color = ac.state === 'ready' || ac.state === 'atCat' || ac.state === 'landed' ? '#85c98d'
-      : ac.state === 'launching' || ac.state === 'airborne' ? '#e9b64f'
-      : ac.state === 'ditched' ? '#e5715a'
-      : ac.state === 'holding' || ac.state === 'approach' || ac.state === 'rollout' ? '#e9b64f' : '#c3d0d6';
+    el.sel_state.style.color = ac.state === 'ready' || ac.state === 'atCat'
+      || ac.state === 'landed' ? '#85c98d'
+    : ac.state === 'launching' || ac.state === 'airborne' ? '#e9b64f'
+    : ac.state === 'ditched' ? '#e5715a'
+    : ac.state === 'holding' || ac.state === 'approach' || ac.state === 'rollout' ? '#e9b64f' : '#c3d0d6';
     el.sel_fuel.textContent = Math.round(ac.fuel) + '%';
     el.sel_fuel_bar.style.width = Math.max(0, Math.min(100, ac.fuel)) + '%';
     el.sel_fuel_bar.style.background = ac.fuel >= 100 ? '#85c98d' : '#e9b64f';
@@ -1898,13 +2059,13 @@
     slots = '';
     for (i = 0; i < 2; i++) {
       slots += '<u class="' + (ac.spec && ac.spec.service
-        ? (ac.serviced ? 'on' : '')
-        : (ac.ord > i ? 'on' : '')) + '"></u>';
+      ? (ac.serviced ? 'on' : '')
+      : (ac.ord > i ? 'on' : '')) + '"></u>';
     }
     el.sel_ord.innerHTML = slots;
 
     var busy = ac.state === 'taxi' || ac.state === 'launching' || ac.state === 'airborne' ||
-      ac.state === 'elevating' || ac.state === 'fueling' || ac.state === 'arming';
+    ac.state === 'elevating' || ac.state === 'fueling' || ac.state === 'arming';
     var movable = !busy && ac.state !== 'hangar';
 
     /* 三种关卡的按钮组合不同：
@@ -1955,6 +2116,14 @@
       });
     }
 
+    /* 返航：只有「已经升空、还没回到等待航线」的飞机才需要这个指令。
+     * 循环出动关（C09）不显示——那一关的归航是自动的，多一个手动按钮
+     * 会让学生以为「排循环」里还有一步叫「点返航」。 */
+    var canRecall = ac.state === 'airborne' && !isCyclic() &&
+      !!(G.level.pattern && G.level.landing);
+    setHidden(el.act_recall, !canRecall);
+    setDisabled(el.act_recall, false);
+
     /* 空情关：升空之后甲板那一套按钮全部收起来，只留「拦截」——
      * 一架已经在空中的飞机，你还能为它做的唯一决定就是「咬谁」。
      * 不收起的话，界面上会摆着一排「加油 / 挂弹 / 弹射位」，全是点了没用的。 */
@@ -1978,22 +2147,25 @@
     setDisabled(el.act_fuel, !movable || ac.node === 'F');
     setDisabled(el.act_arm, !movable || ac.node === 'W');
     var myCats = ac.spec && ac.spec.cats ? ac.spec.cats : ['C1', 'C2', 'C3'];
-    setDisabled(el.act_cat1, !movable || ac.node === 'C1' || G.world.isOffline('C1') || myCats.indexOf('C1') < 0);
-    setDisabled(el.act_cat2, !movable || ac.node === 'C2' || G.world.isOffline('C2') || myCats.indexOf('C2') < 0);
-    setDisabled(el.act_cat3, !movable || ac.node === 'C3' || G.world.isOffline('C3') || myCats.indexOf('C3') < 0);
+    setDisabled(el.act_cat1, !movable || ac.node === 'C1' || G.world.isOffline('C1')
+      || myCats.indexOf('C1') < 0);
+    setDisabled(el.act_cat2, !movable || ac.node === 'C2' || G.world.isOffline('C2')
+      || myCats.indexOf('C2') < 0);
+    setDisabled(el.act_cat3, !movable || ac.node === 'C3' || G.world.isOffline('C3')
+      || myCats.indexOf('C3') < 0);
     /* 循环出动关（rules.cyclic）：同一架飞机回收整备后可以再弹一次。
      * 按钮的可用态必须和内核对齐，否则会出现「按下去什么都没发生」——
      * 那是这类程序唯一的致命伤。飞过的那架在非循环关里永远点不亮。 */
     setDisabled(el.act_launch, !(ac.state === 'atCat' && ac.fuel >= 100 &&
-      isPrepped(ac) && (!ac.launchedOnce || G.world.cyclic)));
+    isPrepped(ac) && (!ac.launchedOnce || G.world.cyclic)));
     setDisabled(el.act_elev, ac.state !== 'hangar');
 
     var hint = '';
     var nightNoLight = isNight() && !G.world.lightCheck().ok;
     if (ac.state === 'holding') {
       hint = nightNoLight
-        ? '空中待机：灯光条件不满足（' + G.world.lightCheck().msg + '），先把灯调对。'
-        : '空中待机：点「允许进场」开始下降（先把着舰带清空）。';
+      ? '空中待机：灯光条件不满足（' + G.world.lightCheck().msg + '），先把灯调对。'
+      : '空中待机：点「允许进场」开始下降（先把着舰带清空）。';
     }
     else if (ac.state === 'approach') hint = '进近中，' + G.level.rules.approachTime + ' 秒后接地。';
     else if (ac.state === 'rollout') hint = '已接地，拦阻滑跑中。';
@@ -2003,14 +2175,20 @@
        * 这段必须排在空情关那段之前——那一段讲的是扇区、拦截、雷达，
        * 摆在这一关里全是点了没用的词。 */
       hint = '出动中 · 第 ' + (ac.sorties || 1) + ' 次 · 约 ' +
-        Math.ceil(ac.airTimer || 0) + ' 秒后回到等待航线。';
+      Math.ceil(ac.airTimer || 0) + ' 秒后回到等待航线。';
+    }
+    else if (ac.state === 'airborne' && !isAir()) {
+      /* 非空情关的升空：这一关没有扇区、没有敌机，飞机只是飞出了画面。
+       * 原先它会掉进下面那段空情文案，读出「在 NaN 号扇区警戒」——
+       * 一句纯属胡说的话。现在给它一句实话加一个出口。 */
+      hint = '已升空巡航：点「返航」把它叫回等待航线，再安排进场回收。';
     }
     else if (ac.state === 'airborne') {
       /* 空情关：升空之后甲的甲板指令全都用不上，提示必须换成「下一步看雷达」。
        * 否则会掉进下面那条「尚未挂弹，先滑行到挂弹位」——一架已经飞出去的
        * 飞机被提示去滑行，是这套提示链里最容易误导人的一处。 */
       var tg0 = G.selTarget;
-      if (ac.ord <= 0) hint = '弹药打光了：这架只能继续盘旋，返航补给还没做。';
+      if (ac.ord <= 0) hint = '弹药打光了：点「返航」把这架叫回来重新挂弹。';
       else if (ac.transit > 0) hint = '正在转场到 ' + (ac.sectorTo + 1) + ' 号扇区，还剩 ' + Math.ceil(ac.transit) + ' 秒。';
       else if (tg0 && tg0.state === 'inbound') {
         hint = '已锁定 ' + (tg0.sector + 1) + ' 号扇区目标：点「拦截」派出这一架。';
@@ -2020,8 +2198,8 @@
       /* 循环关：落地不是终点，是下一圈的起点——这句话必须改，
        * 否则学生会以为「收回来」就是这一关要做的事。 */
       hint = isCyclic()
-        ? '已回收 · 先拖离着舰区，再推去加油、挂弹，才能再上弹射器。'
-        : '已回收：滑行到停机位，把着舰带让出来。';
+      ? '已回收 · 先拖离着舰区，再推去加油、挂弹，才能再上弹射器。'
+      : '已回收：滑行到停机位，把着舰带让出来。';
     }
     else if (ac.state === 'ditched') hint = '燃油耗尽，已迫降。';
     else if (ac.state === 'hangar') hint = '飞机在机库：点「提上甲板」用升降机送上甲板。';
@@ -2125,6 +2303,66 @@
     }
   }
 
+  /* 状态里的短标签：编队条一格只有 132 px 宽，
+   * 塞不下 stateText() 那种「整备完成 · 可再次出动」的整句，
+   * 所以这里另写一套两字表。它只用于这一处，不参与任何判定。 */
+  function hudTail(ac) {
+    if (!ac) return '';
+    switch (ac.state) {
+      case 'hangar': return '机库';
+      case 'elevating': return '升降';
+      case 'taxi': return '滑行';
+      case 'fueling': return '加油';
+      case 'arming': return ac.spec && ac.spec.service ? '自检' : '挂弹';
+      case 'ready': return '待命';
+      case 'atCat': return '就位';
+      case 'launching': return '弹射';
+      case 'airborne': return G.world.cyclic && ac.launchedOnce ? '返航' : '升空';
+      case 'holding': return '待机';
+      case 'approach': return '进近';
+      case 'rollout': return '滑跑';
+      case 'landed': return '回收';
+      case 'ditched': return '迫降';
+      default: return '甲板';
+    }
+  }
+  /* 编队条（画布右缘）：一架一行，呼号 + 状态 + 油量。
+   * 为什么放在画布上而不是右栏：右栏的选中卡只讲「选中的这一架」，
+   * 而「谁在等、谁在飞、谁快没油了」是一眼扫过的问题，扫的地方应该是甲板旁边。
+   * 点一行等于在甲板上点那架飞机——飞行甲板上认机不认表，习惯是一样的。 */
+  function syncHud() {
+    var box = G.el.hud_air;
+    if (!box) return;
+    var list = G.world.aircraft, i, ac, row, st;
+    if (box.children.length !== list.length) {
+      box.innerHTML = '';
+      for (i = 0; i < list.length; i++) {
+        row = document.createElement('div');
+        row.className = 'hud-row';
+        row.setAttribute('data-id', '');
+        row.innerHTML = '<span class="hud-name"></span><span class="hud-state"></span>' +
+          '<span class="hud-bar"><i></i></span>';
+        box.appendChild(row);
+      }
+    }
+    for (i = 0; i < list.length; i++) {
+      ac = list[i];
+      row = box.children[i];
+      row.setAttribute('data-id', ac.id);
+      row.classList.toggle('on', G.sel === ac);
+      /* 用完整呼号而不是短呼号：画布上位置紧，短呼号是给「挤在甲板上那点空隙」用的； 编队条是一整行，写「游隼 01」比「01」更能确认点的是哪一架。 */
+      row.children[0].textContent = ac.callsign;
+      st = hudTail(ac);
+      /* 空中梯队标一句油量——返航是靠油算出来的，这是循环关最要紧的数 */
+      if (ac.state === 'holding' || ac.state === 'approach' || ac.state === 'airborne') {
+        st += ' ' + Math.round(ac.fuel) + '%';
+      }
+      row.children[1].textContent = st;
+      var bar = row.children[2].firstChild;
+      bar.style.width = Math.round(clamp(ac.fuel, 0, 100)) + '%';
+      bar.className = ac.fuel < 25 ? 'crit' : (ac.fuel < 60 ? 'low' : '');
+    }
+  }
   /* ------------------------------------------------------------ 结束 */
   function finish() {
     var w = G.world, el = G.el, rec = G.level.mode === 'recover' || G.level.mode === 'mixed';
@@ -2152,13 +2390,13 @@
         else stars = 1;
       } else if (mixed) {
         /* 本关时限只有 160 s，交替打法实测 129.5 s。星级必须落在时限以内才有区分度：
-           140 s 内且零事故满星，压着时限完成是两星，其余一星。 */
+        140 s 内且零事故满星，压着时限完成是两星，其余一星。 */
         if (w.endTime <= 140 && w.incidents === 0) stars = 3;
         else if (w.endTime <= 160) stars = 2;
         else stars = 1;
       } else if (night) {
         /* 夜间关时限 300 s，盯灯打法实测 137 s。夜间进近更慢、还要跑开关，
-           星级给得比白天宽：200 s 内零事故满星，压着时限是两星。 */
+        星级给得比白天宽：200 s 内零事故满星，压着时限是两星。 */
         if (w.endTime <= 200 && w.incidents === 0) stars = 3;
         else if (w.endTime <= 250) stars = 2;
         else stars = 1;
@@ -2168,14 +2406,14 @@
         else stars = 1;
       } else if (wave) {
         /* 波次关：正解实测 333 s / 420 s。星级同时卡「有没有白放」——
-           白放说明有人没看懂窗口，光快不能算漂亮。 */
+        白放说明有人没看懂窗口，光快不能算漂亮。 */
         if (w.endTime <= 360 && w.incidents === 0 && w.wasted === 0) stars = 3;
         else if (w.endTime <= 400 && w.missed === 0) stars = 2;
         else stars = 1;
       } else if (fire) {
         /* 损管关：正解实测 222.6 s / 260 s。星级同时卡「救火有没有救错」——
-           救光五处虽然不扣分，但用时一定超；
-           三颗星要求几乎全程没让甲板空转。 */
+        救光五处虽然不扣分，但用时一定超；
+        三颗星要求几乎全程没让甲板空转。 */
         if (w.endTime <= 240 && w.incidents === 0) stars = 3;
         else if (w.endTime <= 255) stars = 2;
         else stars = 1;
@@ -2203,50 +2441,50 @@
     el.ov_launched_k.textContent = wave ? '按时放飞' : (air ? '放飞 / 击落' : (mixed ? '放飞 / 回收' : rec ? '回收' : '放飞'));
     el.ov_stars.textContent = starsText(stars);
     el.ov_launched.textContent = mixed
-      ? (G.state.result.launched + ' / ' + G.state.result.total + '　·　' +
-         G.state.result.recovered + ' / ' + G.state.result.recoverTotal)
-      : (G.state.result.launched + ' / ' + G.state.result.total);
+    ? (G.state.result.launched + ' / ' + G.state.result.total + '　·　' +
+    G.state.result.recovered + ' / ' + G.state.result.recoverTotal)
+    : (G.state.result.launched + ' / ' + G.state.result.total);
     if (wave) {
       el.ov_launched.textContent = w.launched + ' / ' + w.total() +
-        (w.wasted > 0 ? '　·　白放 ' + w.wasted : '');
+      (w.wasted > 0 ? '　·　白放 ' + w.wasted : '');
     }
     if (fire) {
       el.ov_launched.textContent = w.launched + ' / ' + w.total() +
-        '　·　灭火 ' + w.firesOut + ' / ' + w.fires.length;
+      '　·　灭火 ' + w.firesOut + ' / ' + w.fires.length;
     }
     if (air) {
       var asO = w.airStatus();
       el.ov_launched.textContent = w.launched + ' / ' + (G.level.launchGoal || 3) +
-        '　·　击落 ' + asO.kills + '　·　突防 ' + asO.leaked + ' / ' + asO.maxLeak;
+      '　·　击落 ' + asO.kills + '　·　突防 ' + asO.leaked + ' / ' + asO.maxLeak;
     }
     el.ov_used.textContent = fmtTime(w.endTime);
     el.ov_incidents.textContent = String(w.incidents);
     el.ov_time.textContent = 'T+' + fmtTime(w.endTime);
 
     addLog(w.won ? 'good' : 'alarm', w.won
-      ? (wave
-        ? '任务完成：' + w.waves.length + ' 个波次全部按时放飞，用时 ' + fmtTime(w.endTime)
-        : (air
-          ? '任务完成：放出 ' + w.launched + ' 架、击落 ' + w.airStatus().kills +
-            ' 架、突防 ' + w.airStatus().leaked + ' 架，用时 ' + fmtTime(w.endTime)
-          : (mixed
-            ? '任务完成：放飞 ' + w.launched + ' 架、回收 ' + w.recovered + ' 架，用时 ' + fmtTime(w.endTime)
-            : (fire
-              ? '任务完成：四架全部放飞，灭火 ' + w.firesOut + ' / ' + w.fires.length +
-                '，用时 ' + fmtTime(w.endTime)
-              : '任务完成：' + G.state.result.launched + ' 架' + (rec ? '回收' : '升空') + '，用时 ' + fmtTime(w.endTime)))))
-      : (wave
-        ? (w.missed > 0
-          ? '任务失败：错过 ' + w.missed + ' 个波次窗口'
-          : '任务失败：仍有波次未完成')
-        : (air
-          ? (w.airStatus().leakedOut
-            ? '任务失败：突防 ' + w.airStatus().leaked + ' 架，超过容许的 ' + w.airStatus().maxLeak + ' 架'
-            : '任务失败：空情未清空')
-          : (mixed
-            ? '任务失败：放飞 ' + w.launched + '/' + (G.level.launchGoal || 3) +
-              '、回收 ' + w.recovered + '/' + (G.level.recoverGoal || 3)
-            : '任务失败：超时'))));
+    ? (wave
+    ? '任务完成：' + w.waves.length + ' 个波次全部按时放飞，用时 ' + fmtTime(w.endTime)
+    : (air
+    ? '任务完成：放出 ' + w.launched + ' 架、击落 ' + w.airStatus().kills +
+    ' 架、突防 ' + w.airStatus().leaked + ' 架，用时 ' + fmtTime(w.endTime)
+    : (mixed
+    ? '任务完成：放飞 ' + w.launched + ' 架、回收 ' + w.recovered + ' 架，用时 ' + fmtTime(w.endTime)
+    : (fire
+    ? '任务完成：四架全部放飞，灭火 ' + w.firesOut + ' / ' + w.fires.length +
+    '，用时 ' + fmtTime(w.endTime)
+    : '任务完成：' + G.state.result.launched + ' 架' + (rec ? '回收' : '升空') + '，用时 ' + fmtTime(w.endTime)))))
+    : (wave
+    ? (w.missed > 0
+    ? '任务失败：错过 ' + w.missed + ' 个波次窗口'
+    : '任务失败：仍有波次未完成')
+    : (air
+    ? (w.airStatus().leakedOut
+    ? '任务失败：突防 ' + w.airStatus().leaked + ' 架，超过容许的 ' + w.airStatus().maxLeak + ' 架'
+    : '任务失败：空情未清空')
+    : (mixed
+    ? '任务失败：放飞 ' + w.launched + '/' + (G.level.launchGoal || 3) +
+    '、回收 ' + w.recovered + '/' + (G.level.recoverGoal || 3)
+    : '任务失败：超时'))));
     saveResult(G.state.result);
     sync();
   }
@@ -2256,14 +2494,14 @@
       var asR = w.airStatus();
       if (w.won) {
         return '三批来袭全部处理，突防 ' + asR.leaked + ' 架。' +
-          '这一关赢的不是命中率，是「哪个方向空了」被你提前看见了。';
+        '这一关赢的不是命中率，是「哪个方向空了」被你提前看见了。';
       }
       if (asR.leakedOut) {
         return '突防 ' + asR.leaked + ' 架，超过容许的 ' + asR.maxLeak + ' 架。' +
-          '两个方向同时告警时，一架飞机只能拦一个——放几架比放得多快重要。';
+        '两个方向同时告警时，一架飞机只能拦一个——放几架比放得多快重要。';
       }
       return '任务超时：空情还没清空。敌机从外环推到内环要 ' +
-        ((G.level.air && G.level.air.bandTime) || 20) + ' 秒一环，别等它进内圈才派。';
+      ((G.level.air && G.level.air.bandTime) || 20) + ' 秒一环，别等它进内圈才派。';
     }
     if (mode === 'wave') {
       if (w.won) return '四个波次全部按时放飞：轻的占住前面，重的等窗口，甲板没空转。';
@@ -2274,11 +2512,11 @@
       var left = w.activeFires ? w.activeFires().length : 0;
       if (w.won) {
         return '四架全部送走，灭火 ' + w.firesOut + ' / ' + w.fires.length +
-          '。这一关的关键不是救得多，是救得准：掐住必经之路，其余的让它烧。';
+        '。这一关的关键不是救得多，是救得准：掐住必经之路，其余的让它烧。';
       }
       if (left > 0) {
         return '任务超时：还有 ' + left + ' 处火没灭完。两支队伍救不满五处，' +
-          '先保挂弹位那条路，再保任意一台弹射位。';
+        '先保挂弹位那条路，再保任意一台弹射位。';
       }
       return '任务超时：火都灭了，但四架没来得及全部送走。灭火要派在整备的间隙里。';
     }
@@ -2295,8 +2533,8 @@
       return '任务失败：一架都没回收。先清空着舰区，再按油量顺序接机。';
     }
     return w.won
-      ? '四架攻击机全部升空。甲板恢复待命状态。'
-      : '任务超时，仍有飞机未升空。重新安排加油、挂弹和弹射顺序。';
+    ? '四架攻击机全部升空。甲板恢复待命状态。'
+    : '任务超时，仍有飞机未升空。重新安排加油、挂弹和弹射顺序。';
   }
 
   function saveResult(r) {
@@ -2338,8 +2576,8 @@
       row = document.createElement('div');
       row.className = 'runs-row';
       row.innerHTML = '<b>' + (r.won ? starsText(r.stars) : 'xxx') + '</b>' +
-        '<span>' + r.no + ' · ' + fmtTime(r.time) + '</span>' +
-        '<span>' + (r.won ? 'OK' : 'FAIL') + '</span>';
+      '<span>' + r.no + ' · ' + fmtTime(r.time) + '</span>' +
+      '<span>' + (r.won ? 'OK' : 'FAIL') + '</span>';
       el.runs_list.appendChild(row);
     }
     el.runs_empty.hidden = G.runs.length > 0;
@@ -2353,6 +2591,9 @@
     G.W = r.w;
     G.H = r.h;
     G.dpr = r.dpr;
+    /* 窗口变小之后，被拖过的日志浮窗可能整块留在画布外面——
+     * 那时它既看不见也抓不回来，等于日志没了。每次改尺寸收一次。 */
+    clampFloat();
     draw();
   }
 
@@ -2389,7 +2630,7 @@
   }
 
   /* 火点命中：火可能烧在滑行通道上（kind 是 taxi，hitNode 会跳过），
-     所以单独判一次。半径给 15 px——火点是这一关最重要的可点对象。 */
+  所以单独判一次。半径给 15 px——火点是这一关最重要的可点对象。 */
   function hitFire(px, py) {
     if (!isFire()) return null;
     var best = null, bestD = 15, i, f, n, dx, dy, d;
@@ -2436,9 +2677,9 @@
     if (ac) {
       n = null;
       tip = ac.callsign + ' · ' + ac.type + '\n' + G.world.stateText(ac) +
-        '\n燃油 ' + Math.round(ac.fuel) + '%   ' +
-        (ac.spec && ac.spec.service ? ('设备 ' + (ac.serviced ? '已自检' : '待自检'))
-          : ('挂弹 ' + ac.ord + '/2'));
+      '\n燃油 ' + Math.round(ac.fuel) + '%   ' +
+      (ac.spec && ac.spec.service ? ('设备 ' + (ac.serviced ? '已自检' : '待自检'))
+      : ('挂弹 ' + ac.ord + '/2'));
     } else if (fi != null) {
       var f = G.world.fires[fi], team = G.world.teamOnFire(f.id);
       n = G.world.byId[f.node];
@@ -2498,7 +2739,7 @@
       if (G.world.aircraft[idx]) select(G.world.aircraft[idx]);
     } else if (k === 'i' || k === 'I' || k === 'Enter') {
       /* 空情关的第二个动词：选中目标 + 选中飞机之后，回车就是「拦截」。
-         键盘上有它，连着派三架的时候不用来回抓鼠标。 */
+      键盘上有它，连着派三架的时候不用来回抓鼠标。 */
       if (isAir()) { tryIntercept(); }
     }
   }
@@ -2532,9 +2773,11 @@
 
   /* 带底板的文字，避免压在甲板纹理上看不清。
    * avoid=true 时做一次简单避让：与已画的底板重叠就上移，最多试 3 档，仍冲突则放弃。
-   * 这条规则专治「飞机挤在一起时呼号牌叠成一团」。 */
+   * 这条规则专治「飞机挤在一起时呼号牌叠成一团」。
+   * 空情关（mil）下不画底板：甲板本身已经压到近黑，绿字直接浮在黑底上，
+   * 带方底反而像贴了一张纸——参考图的仪表字符全是无底的。 */
   function plate(s, x, y, color, align, size, avoid) {
-    var ctx = G.ctx, w, h, tx, ty, i;
+    var ctx = G.ctx, w, h, tx, ty, i, mil = isAir();
     /* 画布上的最小字号：小于 10px 在 1366 屏上基本读不出来 */
     size = size || 10;
     h = Math.max(14, size + 5);
@@ -2551,8 +2794,13 @@
       }
     }
     if (G.lbl) G.lbl.push([tx, ty - h + 3, w, h]);
-    ctx.fillStyle = 'rgba(7,12,16,.86)';
-    ctx.fillRect(tx, ty - h + 3, w, h);
+    if (mil) {
+      color = milInk(color);
+    }
+    else {
+      ctx.fillStyle = 'rgba(7,12,16,.86)';
+      ctx.fillRect(tx, ty - h + 3, w, h);
+    }
     ctx.fillStyle = color;
     ctx.font = size + 'px ui-monospace, Consolas, monospace';
     ctx.textAlign = 'left';
@@ -2561,13 +2809,29 @@
     return w;
   }
 
+  /* 把常规配色的文字色映射到军用皮肤的三色体系上。
+   * 逐个匹配而不是算色相：这套代码里的颜色就那么十来个，
+   * 列出来一眼能看懂哪个标签会变成什么色，算色相反而没法预测。 */
+  function milInk(c) {
+    var s = String(c || '');
+    function has(k) { return s.indexOf(k) >= 0; }
+    if (has('201,84,63') || has('224,120,96') || has('e5715a') || has('201,122,94') ||
+        has('240,184,162') || has('242,')) return MIL.red;
+    if (has('233,182,79') || has('f6cd77') || has('e9b64f') || has('217,164,65') ||
+        has('f0c266')) return MIL.amber;
+    if (has('133,201,141') || has('85c98d') || has('162,214,162') ||
+        has('127,174,127')) return MIL.ink;
+    if (has('147,182,203') || has('168,203,222') || has('124,182,210') ||
+        has('7cb6d2') || has('111,169,191') || has('168,219,236')) return MIL.cyan;
+    return MIL.ink;
+  }
   function boxHit(x, y, w, h) {
     var L = G.lbl, i, b;
     if (!L) return false;
     for (i = 0; i < L.length; i++) {
       b = L[i];
       if (x < b[0] + b[2] + 2 && x + w + 2 > b[0] &&
-        y < b[1] + b[3] + 2 && y + h + 2 > b[1]) return true;
+      y < b[1] + b[3] + 2 && y + h + 2 > b[1]) return true;
     }
     return false;
   }
@@ -2618,32 +2882,36 @@
     var cw = cv.clientWidth || 280, ch = cv.clientHeight || 280;
     var size = Math.min(cw, ch);
     /* 半径要先扣掉外面那一圈方位字与扇区编号：不扣的话 000 与 270
-       两组方位数会被画布边缘切掉一半，读起来像少了两个扇区。 */
+    两组方位数会被画布边缘切掉一半，读起来像少了两个扇区。
+    方位字压在 1.17 R 上、字高约 9 px，所以真正的上限是
+    「1.17R + 半个字高 ≤ 半宽」，直接用这条式子反推，圆盘长大以后
+    才不会把「000」顶到边线上。 */
+    var half = size / 2;
     return {
       w: cw, h: ch,
       cx: cw / 2, cy: ch / 2,
-      R: Math.max(18, size / 2 - 16)
+      R: Math.max(18, Math.min(half - 14, (half - 7) / 1.18))
     };
   }
 
   /* 极坐标 → 屏幕。0 度在正上方，顺时针增大：
-     雷达的方位读数习惯就是这样，逆着画会让人下意识读错扇区编号。 */
+  雷达的方位读数习惯就是这样，逆着画会让人下意识读错扇区编号。 */
   function radarPt(g, ang, r) {
     var a = (ang - 90) * Math.PI / 180;
     return { x: g.cx + Math.cos(a) * g.R * r, y: g.cy + Math.sin(a) * g.R * r };
   }
 
   /* 量程写在关卡里（air.rangeKm），缺省 48 km。
-     画成数字比写「远 / 中 / 近」有用得多：学生对着环数就能说出
-     「还有 32 公里」，简报里那句「20 秒内推一环」也才对得上距离。 */
+  画成数字比写「远 / 中 / 近」有用得多：学生对着环数就能说出
+  「还有 32 公里」，简报里那句「20 秒内推一环」也才对得上距离。 */
   function radarRangeKm() {
     var ar = G.level && G.level.air;
     return (ar && ar.rangeKm) || 48;
   }
 
   /* 航迹余晖：每 0.7 秒记一个点，最多留 6 个。
-     和扫描线一个道理——时间是刻度，不是位移；这里只记录光点曾经在哪，
-     绝不拿时间去做偏移，否则整条航迹会自己往外飘。 */
+  和扫描线一个道理——时间是刻度，不是位移；这里只记录光点曾经在哪，
+  绝不拿时间去做偏移，否则整条航迹会自己往外飘。 */
   var RAD_TRAIL_DT = 0.7, RAD_TRAIL_MAX = 6;
   function pushTrail(id, ang, r, now) {
     if (!G.radarTrail) G.radarTrail = {};
@@ -2673,7 +2941,10 @@
     var cv = G.rcv, ctx = G.rctx, el = G.el;
     if (!cv || !ctx) return;
     if (el.radar && el.radar.hidden) return;
-    if (!G.world || !G.world.air) return;
+    /* 雷达九关常驻：原先这里还有一句「没有 air 就直接返回」，
+     * 非空情关的画布因此永远是空白。现在空的只是敌机那一层——
+     * 扇区、环、方位、己方目标都由 world.radar 那份配置兜着。 */
+    if (!G.world || !G.world.radar) return;
 
     var g = radarGeom();
     if (!g) return;
@@ -2686,15 +2957,22 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, g.w, g.h);
 
-    var A = G.world.air, sectors = A.sectors, rings = A.rings;
+    var A = G.world.radar || G.world.air, sectors = A.sectors, rings = A.rings;
     var span = 360 / sectors;
     var i, j, p, p2, a0, a1;
 
     var rangeKm = radarRangeKm();
     var bandKm = rangeKm / (rings + 1);
 
-    /* 底：同心环 + 十字 + 外框 */
-    ctx.strokeStyle = 'rgba(70,120,96,.42)';
+    /* 底：同心环 + 十字 + 外框。
+    军用皮肤下这一层再补三样东西，都是从座舱照片上抄的：
+    ① 两根主轴的「长刻度」——圆心到外环每隔一格打一小段横杠，
+       读方位时眼睛有落脚点；
+    ② 一圈外框双线，内侧那圈只画四个 45° 弧段，像示波管的护角；
+    ③ 底噪——一层极淡的随机麻点，让屏幕看起来是「在工作的」。
+       麻点用固定种子的伪随机，不能用 Math.random，否则每帧都在跳。 */
+    var MILR = isAir();
+    ctx.strokeStyle = MILR ? 'rgba(51,255,102,.34)' : 'rgba(70,120,96,.42)';
     ctx.lineWidth = 1;
     for (i = 1; i <= rings + 1; i++) {
       var rr = i / (rings + 1);
@@ -2707,14 +2985,52 @@
     ctx.moveTo(g.cx, g.cy - g.R); ctx.lineTo(g.cx, g.cy + g.R);
     ctx.stroke();
 
+    if (MILR) {
+      /* ① 主轴长刻度：沿十字轴每 1/8 环打一道 5 px 横杠 */
+      ctx.strokeStyle = 'rgba(51,255,102,.22)';
+      for (i = 1; i <= 8; i++) {
+        var t = i / 8;
+        if (Math.abs(t * (rings + 1) - Math.round(t * (rings + 1))) < 1e-6) continue;
+        var dv = g.R * t;
+        ctx.beginPath();
+        ctx.moveTo(g.cx - 4, g.cy - dv); ctx.lineTo(g.cx + 4, g.cy - dv);
+        ctx.moveTo(g.cx - 4, g.cy + dv); ctx.lineTo(g.cx + 4, g.cy + dv);
+        ctx.moveTo(g.cx - dv, g.cy - 4); ctx.lineTo(g.cx - dv, g.cy + 4);
+        ctx.moveTo(g.cx + dv, g.cy - 4); ctx.lineTo(g.cx + dv, g.cy + 4);
+        ctx.stroke();
+      }
+      /* ② 护角弧：只画斜对角四段，留出上下左右的口子 —— 整圈实线
+         会把圆盘封成一个饼，护角开口才像屏幕的边。 */
+      ctx.strokeStyle = 'rgba(51,255,102,.55)';
+      ctx.lineWidth = 1.4;
+      for (i = 0; i < 4; i++) {
+        var a1 = (i * 90 + 13) * Math.PI / 180;
+        ctx.beginPath();
+        ctx.arc(g.cx, g.cy, g.R + 9, a1, a1 + 64 * Math.PI / 180);
+        ctx.stroke();
+      }
+      ctx.lineWidth = 1;
+      /* ③ 底噪：竖向排布的稀疏短点，固定种子 —— 这是「示波管」和
+         「矢量图」的区别所在，屏幕得有一点不干净的颗粒感。 */
+      ctx.fillStyle = 'rgba(51,255,102,.10)';
+      var seed = 20260805;
+      for (i = 0; i < 220; i++) {
+        seed = (seed * 1103515245 + 12345) % 2147483648;
+        var nx = (seed / 2147483648) * g.w;
+        seed = (seed * 1103515245 + 12345) % 2147483648;
+        var ny = (seed / 2147483648) * g.h;
+        ctx.fillRect(nx, ny, 1, 1);
+      }
+    }
+
     /* 量程刻度：不在环上标公里数。
-       试过沿正右方标，四条环的「12km/24km/36km/48km」横向挤成一团；
-       换任何一条径线都会撞上 12 个方位数中的一个——圆周只有这么宽，
-       环与环之间就 17 px，字比间距宽。改由头部那句「每环 12 km」交代，
-       具体距离去航迹列表里读，那里一条一行，比在圆上找数字快。 */
+    试过沿正右方标，四条环的「12km/24km/36km/48km」横向挤成一团；
+    换任何一条径线都会撞上 12 个方位数中的一个——圆周只有这么宽，
+    环与环之间就 17 px，字比间距宽。改由头部那句「每环 12 km」交代，
+    具体距离去航迹列表里读，那里一条一行，比在圆上找数字快。 */
 
     /* 扇区分界：从圆心往外，但只到外环，别和画布边框连成一片 */
-    ctx.strokeStyle = 'rgba(70,120,96,.30)';
+    ctx.strokeStyle = MILR ? 'rgba(51,255,102,.20)' : 'rgba(70,120,96,.30)';
     ctx.setLineDash([3, 4]);
     for (i = 0; i < sectors; i++) {
       a0 = i * span;
@@ -2727,7 +3043,7 @@
     ctx.setLineDash([]);
 
     /* 30 度刻度：贴在环外面，读方位用。整 90 度那四根加长。 */
-    ctx.strokeStyle = 'rgba(90,140,110,.55)';
+    ctx.strokeStyle = MILR ? 'rgba(51,255,102,.45)' : 'rgba(90,140,110,.55)';
     for (i = 0; i < 12; i++) {
       p = radarPt(g, i * 30, 1);
       p2 = radarPt(g, i * 30, i % 3 === 0 ? 1.09 : 1.045);
@@ -2738,9 +3054,11 @@
     }
 
     /* 方位读数：每 30 度一个三位数。真实 PPI 就是这么标的，
-       学生念「目标在 060」比念「在 1 号扇区」更容易和简报对上。 */
-    ctx.fillStyle = 'rgba(147,165,173,.82)';
-    ctx.font = '8px ' + C.MONO;
+    学生念「目标在 060」比念「在 1 号扇区」更容易和简报对上。
+    字号跟着圆盘走：圆盘长到 96 半径后，还给 8 px 就白瞎了这块地方。 */
+    var labFs = Math.max(8, Math.min(11, Math.round(g.R / 11)));
+    ctx.fillStyle = MILR ? 'rgba(126,240,161,.82)' : 'rgba(147,165,173,.82)';
+    ctx.font = labFs + 'px ' + C.MONO;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (i = 0; i < 12; i++) {
@@ -2751,8 +3069,8 @@
     }
 
     /* 扇区编号：压在环内 1.05 处、贴着扇区中线。走到环外会和方位数打架。 */
-    ctx.fillStyle = 'rgba(233,182,79,.85)';
-    ctx.font = '9.5px ' + C.MONO;
+    ctx.fillStyle = MILR ? 'rgba(255,212,0,.85)' : 'rgba(233,182,79,.85)';
+    ctx.font = (labFs + 1.5) + 'px ' + C.MONO;
     for (i = 0; i < sectors; i++) {
       p = radarPt(g, i * span + span / 2, 1.05);
       ctx.fillText('S' + i, p.x, p.y);
@@ -2768,27 +3086,39 @@
     var now = G.world.t || 0;
 
     /* 跟着扫描线扫过去的地方亮一点：把「刚扫到」的意思画出来，
-       但亮度只作用在环上，不作用在光点——光点要一直看得见。 */
+    但亮度只作用在环上，不作用在光点——光点要一直看得见。 */
     var sweepDeg = (now / RAD_SWEEP % 1) * 360;
     var sEnd = radarPt(g, sweepDeg, 1);
-    ctx.strokeStyle = 'rgba(133,201,141,.60)';
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = MILR ? 'rgba(51,255,102,.75)' : 'rgba(133,201,141,.60)';
+    ctx.lineWidth = MILR ? 1.4 : 1;
     ctx.beginPath();
     ctx.moveTo(g.cx, g.cy);
     ctx.lineTo(sEnd.x, sEnd.y);
     ctx.stroke();
-    ctx.fillStyle = 'rgba(133,201,141,.05)';
-    ctx.beginPath();
-    ctx.moveTo(g.cx, g.cy);
-    ctx.arc(g.cx, g.cy, g.R, (sweepDeg - 90 - 26) * Math.PI / 180, (sweepDeg - 90) * Math.PI / 180);
-    ctx.closePath();
-    ctx.fill();
+    ctx.lineWidth = 1;
+    /* 余辉：拖在扫描线后面的扇形由几段同心弧叠出来，一段比一段淡。
+       不能用渐变（自检禁止），但「多画几段、每段降一点 alpha」
+       在屏幕上看不出接缝——这是这套皮肤里最像示波管的一笔。 */
+    var glowSteps = MILR ? 5 : 1;
+    for (j = 0; j < glowSteps; j++) {
+      var g0 = (sweepDeg - 90 - (26 + j * 13)) * Math.PI / 180;
+      var g1 = (sweepDeg - 90 - j * 13) * Math.PI / 180;
+      ctx.fillStyle = MILR
+        ? 'rgba(51,255,102,' + (0.085 - j * 0.015).toFixed(3) + ')'
+        : 'rgba(133,201,141,.05)';
+      ctx.beginPath();
+      ctx.moveTo(g.cx, g.cy);
+      ctx.arc(g.cx, g.cy, g.R, g0, g1);
+      ctx.closePath();
+      ctx.fill();
+    }
 
     /* 友机：绿色空心菱形 + 一段航迹余晖。
-       空中才画——甲板上的飞机不在空域里，画上去会让「友机 0」
-       和满屏绿点自相矛盾。 */
+     * 读的是 radarFriends() 而不是 airFriendlies()：前者在非空情关里
+     * 把等待航线、进近、滑跑也标出来——那正是「甲板雷达」要回答的问题
+     * （甲板外面还有几架、在哪个方位）。空情关两者等价。 */
     if (!G.radarTrail) G.radarTrail = {};
-    var frees = G.world.airFriendlies();
+    var frees = G.world.radarFriends();
     for (i = 0; i < frees.length; i++) {
       var fa = G.world.friendPolar(frees[i]);
       var fr = frees[i];
@@ -2805,7 +3135,7 @@
       ctx.closePath();
       ctx.stroke();
       /* 还带着弹，就在中心点一下：雷达上分不清「能打」和「只是飞着」
-         时，玩家会挑到一架没弹的飞机，白点一次「拦截」。 */
+      时，玩家会挑到一架没弹的飞机，白点一次「拦截」。 */
       if (fr.ord > 0) {
         ctx.fillStyle = isSel ? '#f6cd77' : 'rgba(133,201,141,.85)';
         ctx.beginPath();
@@ -2822,20 +3152,21 @@
       shapes.push({ kind: 'friend', id: fr.id, x: p.x, y: p.y });
     }
 
-    /* 敌机与交战：红三角 / 黄叉（咬住）/ 淡出叉（已击落） */
-    var all = G.world.air.inbound;
+    /* 敌机与交战：红三角 / 黄叉（咬住）/ 淡出叉（已击落）。
+     * 非空情关的 radar.inbound 恒为空数组，这一整段自然什么都不画。 */
+    var all = (G.world.radar || G.world.air).inbound;
     for (i = 0; i < all.length; i++) {
       var e = all[i];
       if (e.state === 'killed' || e.state === 'leaked') continue;
       var ea = G.world.airPolar(e);
       p = radarPt(g, ea.ang, ea.r);
       /* 航迹只对进场中的敌机画：被咬住的敌机在原地规避，
-         给它拖一条尾巴反而像在往外跑。 */
+      给它拖一条尾巴反而像在往外跑。 */
       if (e.state === 'inbound') {
         drawTrail(g, pushTrail(e.id, ea.ang, ea.r, now), 'rgba(229,113,90,.26)');
       }
       /* 航向矢量：指向圆心（它就是要来打本舰的）。
-         长度按「还剩几环」给，越近越短——和距离读数一致。 */
+      长度按「还剩几环」给，越近越短——和距离读数一致。 */
       var hx = radarPt(g, ea.ang, Math.max(0, ea.r - 0.14));
       ctx.strokeStyle = e.state === 'engaged' ? 'rgba(233,182,79,.45)' : 'rgba(229,113,90,.45)';
       ctx.lineWidth = 1;
@@ -2874,9 +3205,9 @@
     }
 
     /* 已结束的目标留一个短痕：屏幕上还看得见"刚才那一下打在哪"，
-       但不能再点。痕迹只留最近 6 个，否则打多了满屏都是叉。
-       同时把它的航迹余晖一起清掉——目标都不在了，尾巴还在画，
-       看起来像还有一架在那儿飞。 */
+    但不能再点。痕迹只留最近 6 个，否则打多了满屏都是叉。
+    同时把它的航迹余晖一起清掉——目标都不在了，尾巴还在画，
+    看起来像还有一架在那儿飞。 */
     var marks = all.filter(function (x) { return x.state === 'killed' || x.state === 'leaked'; });
     marks = marks.slice(Math.max(0, marks.length - 6));
     for (i = 0; i < marks.length; i++) {
@@ -2895,7 +3226,7 @@
       ctx.moveTo(p.x + 3.5, p.y - 3.5); ctx.lineTo(p.x - 3.5, p.y + 3.5);
       ctx.stroke();
       /* 击落 / 突防的字样压在叉的下方：一屏上四五个叉时，
-         光看颜色分不清哪个是打下来的、哪个是漏过去的。 */
+      光看颜色分不清哪个是打下来的、哪个是漏过去的。 */
       if (fade > 0.25) {
         ctx.fillStyle = 'rgba(' + col + ',' + (fade * 0.7).toFixed(2) + ')';
         ctx.font = '7.5px ' + C.MONO;
@@ -2910,32 +3241,49 @@
   }
 
   /* 雷达右侧的读数：状态只有一个来源（world.airStatus），
-     画布、面板、横幅都读它，避免三处各说一套。 */
+  画布、面板、横幅都读它，避免三处各说一套。 */
   function syncRadarPanel() {
     var el = G.el, w = G.world;
-    if (!w || !w.air || !el.radar || el.radar.hidden) return;
+    if (!w || !w.radar || !el.radar || el.radar.hidden) return;
     var A = w.airStatus();
-    if (el.radar_friend) el.radar_friend.textContent = String(w.airFriendlies().length);
-    if (el.radar_foe) el.radar_foe.textContent = String(A.live);
-    if (el.radar_kill) el.radar_kill.textContent = String(A.kills);
-    if (el.radar_leak) el.radar_leak.textContent = A.leaked + ' / ' + A.maxLeak;
+    if (!A) return;
+    /* 友机数：空情关报「在空域里的」，其余关报「甲板以外所有在飞的」——
+     * 后者才是这一关玩家真正要管的人数。 */
+    if (el.radar_friend) el.radar_friend.textContent = String(w.radarFriends().length);
+    if (el.radar_foe) {
+      /* 非空情关没有敌机这个概念，写 0 会让人以为「零威胁」，
+       * 写「—」才是实话：这一栏对这几关不适用。 */
+      el.radar_foe.textContent = w.air ? String(A.live) : '—';
+    }
+    if (el.radar_kill) el.radar_kill.textContent = w.air ? String(A.kills) : '—';
+    if (el.radar_leak) el.radar_leak.textContent = w.air ? (A.leaked + ' / ' + A.maxLeak) : '—';
     if (el.radar_rate) el.radar_rate.textContent = RAD_SWEEP + ' s/圈';
     if (el.radar_scope) {
       /* 量程直接报公里：简报里说的是「20 秒内推一环」，
-         环与公里的对应关系只能靠这一行给出。 */
+      环与公里的对应关系只能靠这一行给出。 */
       var ar0 = (G.level && G.level.air) || {};
       var per = Math.round(radarRangeKm() / ((ar0.rings || 3) + 1));
       el.radar_scope.textContent = '量程 ' + radarRangeKm() + ' km · 每环 ' + per + ' km';
     }
     var th = el.radar_threat;
     if (th) {
-      var tone = A.leakedOut ? 'high' : A.live > 0 ? 'mid' : 'low';
+      /* 没有空域的关恒为「低」：它们的雷达是甲板雷达，威胁这一栏本来
+       * 就没有意义，标红反倒会让人去找敌人。 */
+      var tone = !w.air ? 'low' : (A.leakedOut ? 'high' : A.live > 0 ? 'mid' : 'low');
       th.className = tone;
       th.textContent = tone === 'high' ? '超限' : tone === 'mid' ? '高' : '低';
     }
     if (el.radar_mode) {
-      el.radar_mode.textContent = A.sectors + ' 扇区 × ' + A.rings + ' 环';
+      /* 名字那一格已经写了「甲板雷达」，这里就不再重复一遍；
+       * 只报扇区数，和空情关那一行读法一致（「4 扇区 × 3 环」）。 */
+      el.radar_mode.textContent = w.air
+        ? (A.sectors + ' 扇区 × ' + A.rings + ' 环')
+        : (A.sectors + ' 扇区 · 无空情');
     }
+    /* 表头名字也跟着改口：九关共用同一块屏，但「空情显示器」这个名字
+     * 在有敌人的那一关才成立。其余关它画的是自己甲板以外的那几架，
+     * 叫「甲板雷达」才是实话——第一眼看错名字，后面六格读数就都会读歪。 */
+    if (el.radar_name) el.radar_name.textContent = w.air ? '空情显示器' : '甲板雷达';
     /* 中继读数：转场时间是本关唯一会变的硬数字（9 s ↔ 4 s），
      * 光写「已中继」不够——玩家得能看出「快了多少」，
      * 否则预警机就只是一个好看的点。没有预警机的关卡整段隐藏。 */
@@ -2945,8 +3293,8 @@
       if (hasRl) {
         el.radar_relay.className = 'rh-relay ' + (A.relayOn ? 'on' : 'off');
         el.radar_relay.textContent = A.relayOn
-          ? '中继 · ' + A.relayBy + ' · 转场 ' + A.transitTime.toFixed(0) + ' s'
-          : '无中继 · 转场 ' + A.transitTime.toFixed(0) + ' s';
+        ? '中继 · ' + A.relayBy + ' · 转场 ' + A.transitTime.toFixed(0) + ' s'
+        : '无中继 · 转场 ' + A.transitTime.toFixed(0) + ' s';
       }
     }
     if (el.radar_sweep) {
@@ -2954,21 +3302,22 @@
        * 锁了目标就换成下一步该按什么——玩家点完红点最常犯的错是
        * 以为「点了就等于派了」，这里必须写清楚还差一下。 */
       var tg = G.selTarget;
-      if (tg && tg.state === 'inbound') {
+      if (!w.air) el.radar_sweep.textContent = '甲板雷达 · 只显示己方目标';
+      else if (tg && tg.state === 'inbound') {
         el.radar_sweep.textContent = '已锁定 ' + (tg.sector + 1) + ' 号扇区 · 按「拦截」';
       } else {
         el.radar_sweep.textContent = A.live > 0
-          ? '点红点选中 · ' + A.live + ' 个目标'
-          : '点红点选中目标';
+        ? '点红点选中 · ' + A.live + ' 个目标'
+        : '点红点选中目标';
       }
     }
     renderTracks(A);
   }
 
   /* 航迹列表：把雷达上那几个点翻译成可以念出来的句子。
-     一屏四个目标时，光点只说明「有这个方向」，说不清「哪个更急」——
-     而这是本关唯一需要判断的事。按「环数升序 + 同一环里进度大的在前」
-     排，最上面那行永远是此刻最该拦的。 */
+  一屏四个目标时，光点只说明「有这个方向」，说不清「哪个更急」——
+  而这是本关唯一需要判断的事。按「环数升序 + 同一环里进度大的在前」
+  排，最上面那行永远是此刻最该拦的。 */
   function renderTracks(A) {
     var box = G.el.radar_tracks;
     if (!box) return;
@@ -2982,10 +3331,10 @@
     list = list.slice(0, 3);
     var span = 360 / (A.sectors || 4);
     /* 空列表也要进 key：否则「等待雷达截获 → 空域无目标」这一步永远不触发，
-       因为两种情况算出来的 key 都是空串，缓存直接返回了。 */
+    因为两种情况算出来的 key 都是空串，缓存直接返回了。 */
     var key = list.length
-      ? list.map(function (e) { return e.id + e.state + e.ring; }).join(',')
-      : '0:' + (A.spawned > 0 ? 'dark' : 'wait');
+    ? list.map(function (e) { return e.id + e.state + e.ring; }).join(',')
+    : '0:' + (G.world && G.world.air ? (A.spawned > 0 ? 'dark' : 'wait') : 'deck');
     /* 没变化就不重建 DOM：每帧重建会把点击吃掉，而且看不出数值在动。 */
     if (G.trackKey === key) return;
     G.trackKey = key;
@@ -2993,7 +3342,8 @@
     if (!list.length) {
       var em = document.createElement('div');
       em.className = 'rs-empty';
-      em.textContent = A.spawned > 0 ? '空域无目标' : '等待雷达截获';
+      em.textContent = !(G.world && G.world.air) ? '甲板雷达 · 无空情'
+        : (A.spawned > 0 ? '空域无目标' : '等待雷达截获');
       box.appendChild(em);
       return;
     }
@@ -3008,17 +3358,17 @@
       st = e.state === 'engaged' ? '交战' : e.ring <= 0 ? '内环' : '内推';
       row = document.createElement('div');
       row.className = 'rs-track' + (e.state === 'engaged' ? ' engaged' : '') +
-        (e.ring <= 0 ? ' near' : '');
+      (e.ring <= 0 ? ' near' : '');
       row.innerHTML = '<span class="tk-id">' + e.id.toUpperCase() + '</span>' +
-        '<span class="tk-br">' + azs + '</span>' +
-        '<span class="tk-rg">' + Math.round(radarRangeKm() * d) + 'km</span>' +
-        '<span class="tk-st">' + st + '</span>';
+      '<span class="tk-br">' + azs + '</span>' +
+      '<span class="tk-rg">' + Math.round(radarRangeKm() * d) + 'km</span>' +
+      '<span class="tk-st">' + st + '</span>';
       box.appendChild(row);
     }
   }
   /* 雷达光点命中：按屏幕像素找最近的光点。11 px 是量出来的——
-     雷达半径从 40 px 长到 110 px 上下之后，光点之间拉开了，
-     给 15 px 仍会连隔壁扇区的点一起选中，给 9 px 又太难点。 */
+  雷达半径从 40 px 长到 110 px 上下之后，光点之间拉开了，
+  给 15 px 仍会连隔壁扇区的点一起选中，给 9 px 又太难点。 */
   function hitRadar(px, py) {
     var list = G.radarShapes || [], best = null, bestD = 11, i, s, d;
     for (i = 0; i < list.length; i++) {
@@ -3046,7 +3396,7 @@
     if (!e0) return;
     G.selTarget = e0;
     /* 顺手把「最能打的那架友机」选中：玩家的意图是「拦它」，
-       让他再去甲板/面板上找飞机多一步，而那一步没有任何决策含量。 */
+    让他再去甲板/面板上找飞机多一步，而那一步没有任何决策含量。 */
     var frees = G.world.airFriendlies();
     var bestAc = null, bestScore = -1e9, i, ac, sc;
     for (i = 0; i < frees.length; i++) {
@@ -3057,7 +3407,7 @@
     }
     if (bestAc) G.sel = bestAc;
     /* 只选中，不自动派机：点一下红点就替你决定「哪架去拦」，
-       等于把本关唯一有价值的判断拿走了。选好之后按「拦截」或回车才动手。 */
+    等于把本关唯一有价值的判断拿走了。选好之后按「拦截」或回车才动手。 */
     var t0 = G.selTarget;
     toast('已锁定 ' + (t0.sector + 1) + ' 号扇区目标' + (bestAc ? ' · 按「拦截」派出' + bestAc.callsign : ' · 手上没有能动的飞机'));
     sync();
@@ -3170,11 +3520,37 @@
       ctx.stroke();
     }
     plate(on ? '助降灯 · 开' : '助降灯 · 关', bx, bz + 27,
-      on ? 'rgba(133,201,141,.98)' : 'rgba(201,84,63,.92)', 'center', 10.5);
+    on ? 'rgba(133,201,141,.98)' : 'rgba(201,84,63,.92)', 'center', 10.5);
   }
 
   function drawSea() {
     var ctx = G.ctx, i;
+    if (isAir()) {
+      /* 军用皮肤：海面就是一块纯黑的示波管底，铺一层极淡的方格网 （座舱地图页的经纬格），右下角标航区。方格比波纹更有"仪表"味： 波纹是海，方格是坐标。 */
+      ctx.fillStyle = MIL.sea;
+      ctx.fillRect(0, 0, G.W, G.H);
+      ctx.strokeStyle = MIL.grid;
+      ctx.lineWidth = 1;
+      var step = Math.max(48, Math.round(G.W / 16));
+      for (i = 0; i < G.W; i += step) {
+        ctx.beginPath();
+        ctx.moveTo(i + .5, 0);
+        ctx.lineTo(i + .5, G.H);
+        ctx.stroke();
+      }
+      for (i = 0; i < G.H; i += step) {
+        ctx.beginPath();
+        ctx.moveTo(0, i + .5);
+        ctx.lineTo(G.W, i + .5);
+        ctx.stroke();
+      }
+      ctx.fillStyle = MIL.dim;
+      ctx.font = '10.5px ui-monospace, Consolas, monospace';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillText('PACIFIC · SEA 2 · SECTOR 04', 14, G.H - 16);
+      return;
+    }
     ctx.fillStyle = '#0a161d';
     ctx.fillRect(0, 0, G.W, G.H);
     ctx.strokeStyle = 'rgba(95,143,168,.09)';
@@ -3193,7 +3569,7 @@
 
   function drawLanes() {
     var ctx = G.ctx, i, l, a, b;
-    ctx.strokeStyle = 'rgba(217,164,65,.11)';
+    ctx.strokeStyle = isAir() ? 'rgba(51,255,102,.16)' : 'rgba(217,164,65,.11)';
     ctx.lineWidth = 1;
     for (i = 0; i < G.world.lanes.length; i++) {
       l = G.world.lanes[i];
@@ -3209,33 +3585,70 @@
   function drawHull() {
     var ctx = G.ctx, i;
 
+    /* 两套配色在这里一次性取好：mil 皮肤下舰体是黑底绿线，
+     * 甲板是近黑底 + 亮绿轮廓。写成 C 对象而不是每处 isAir() 三元，
+     * 是因为下面要连续改十几个色号，逐处判断太容易漏。 */
+    var C = isAir() ? {
+      hullF: MIL.hull,
+      hullS: MIL.hullLine,
+      deckF: MIL.deck,
+      deckS: MIL.deckLine,
+      inner: MIL.seam,
+      seam: MIL.seam,
+      liftF: '#020c07',
+      liftS: MIL.line2,
+      liftHatch: 'rgba(51,255,102,.20)',
+      liftTxt: MIL.ink,
+      spare: 'rgba(51,255,102,.16)',
+      tie: 'rgba(51,255,102,.22)',
+      walk: 'rgba(255,212,0,.22)',
+      edge: MIL.amber,
+      hullNo: MIL.dim
+    }
+    : {
+      hullF: '#0f171c',
+      hullS: '#6d838f',
+      deckF: '#2b3942',
+      deckS: '#b8c9d2',
+      inner: 'rgba(198,214,222,.26)',
+      seam: 'rgba(198,214,222,.17)',
+      liftF: '#26343b',
+      liftS: 'rgba(154,172,181,.42)',
+      liftHatch: 'rgba(127,174,127,.24)',
+      liftTxt: 'rgba(162,214,162,.92)',
+      spare: 'rgba(198,214,222,.16)',
+      tie: 'rgba(198,214,222,.16)',
+      walk: 'rgba(217,164,65,.22)',
+      edge: '#d9a441',
+      hullNo: '#cfe0e6'
+    };
     /* 舰体：按参考图（舰尾在左、舰艏在右）绘制；舰艏宽平截，艉肩收窄 */
     var hull = [[0, 38], [2, 31], [10, 26], [27, 23], [42, 19], [48, 7],
-      [65, 4], [86, 5], [214, 3], [226, 5], [239, 13], [251, 21],
-      [274, 25], [299, 27], [311, 28], [316, 30], [316, 74],
-      [311, 76], [299, 77], [274, 79], [251, 81], [239, 89], [226, 97], [214, 99],
-      [86, 97], [65, 98], [48, 95], [42, 81], [27, 77], [10, 74],
-      [2, 69], [0, 62]];
-    poly(hull, '#0f171c', '#6d838f', 1.8);
+    [65, 4], [86, 5], [214, 3], [226, 5], [239, 13], [251, 21],
+    [274, 25], [299, 27], [311, 28], [316, 30], [316, 74],
+    [311, 76], [299, 77], [274, 79], [251, 81], [239, 89], [226, 97], [214, 99],
+    [86, 97], [65, 98], [48, 95], [42, 81], [27, 77], [10, 74],
+    [2, 69], [0, 62]];
 
+    poly(hull, C.hullF, C.hullS, 1.8);
     /* 飞行甲板：宽阔长方形主甲板，艉部斜肩、舰艏短倒角接垂直端面 */
     var deck = [[4, 39], [6, 33], [13, 29], [29, 26], [44, 22], [51, 11],
-      [67, 8], [87, 9], [212, 7], [223, 9], [236, 17], [249, 25],
-      [272, 29], [296, 31], [307, 32], [311, 34], [311, 70],
-      [307, 72], [296, 73], [272, 75], [249, 77], [236, 85], [223, 93], [212, 95],
-      [87, 93], [67, 94], [51, 91], [44, 79], [29, 75], [13, 72],
-      [6, 68], [4, 61]];
-    poly(deck, '#2b3942', '#b8c9d2', 1.5);
+    [67, 8], [87, 9], [212, 7], [223, 9], [236, 17], [249, 25],
+    [272, 29], [296, 31], [307, 32], [311, 34], [311, 70],
+    [307, 72], [296, 73], [272, 75], [249, 77], [236, 85], [223, 93], [212, 95],
+    [87, 93], [67, 94], [51, 91], [44, 79], [29, 75], [13, 72],
+    [6, 68], [4, 61]];
 
+    poly(deck, C.deckF, C.deckS, 1.5);
     /* 甲板内框跟随不对称外形；舰艏用短平边收口，不做尖头 */
     var inner = [[8, 40], [10, 35], [17, 32], [31, 29], [47, 25], [54, 15],
-      [69, 12], [88, 13], [210, 11], [221, 13], [234, 21], [247, 29],
-      [270, 33], [293, 35], [303, 36], [304, 38], [304, 66],
-      [303, 68], [293, 69], [270, 71], [247, 73], [234, 81], [221, 89], [210, 91],
-      [88, 89], [69, 90], [54, 87], [47, 76], [31, 72], [17, 69],
-      [10, 66], [8, 60]];
-    poly(inner, null, 'rgba(198,214,222,.26)', 1);
+    [69, 12], [88, 13], [210, 11], [221, 13], [234, 21], [247, 29],
+    [270, 33], [293, 35], [303, 36], [304, 38], [304, 66],
+    [303, 68], [293, 69], [270, 71], [247, 73], [234, 81], [221, 89], [210, 91],
+    [88, 89], [69, 90], [54, 87], [47, 76], [31, 72], [17, 69],
+    [10, 66], [8, 60]];
 
+    poly(inner, null, C.inner, 1);
     /* 甲板板缝：裁在甲板轮廓内 */
     ctx.save();
     ctx.beginPath();
@@ -3243,7 +3656,7 @@
     for (i = 1; i < deck.length; i++) ctx.lineTo(px(deck[i][0]), pz(deck[i][1]));
     ctx.closePath();
     ctx.clip();
-    ctx.strokeStyle = 'rgba(198,214,222,.17)';
+    ctx.strokeStyle = C.seam;
     ctx.lineWidth = 1;
     for (i = 0; i < 11; i++) {
       var x = 18 + i * 25;
@@ -3263,20 +3676,20 @@
 
     /* 右舷三台舷侧升降机（E2/E3/E4）：依参考平面图布置在舰体同侧下缘 */
     var lifts = [[54, 84, 21, 16, 'E2'], [114, 84, 21, 16, 'E3'],
-      [186, 80, 21, 16, 'E4']];
+    [186, 80, 21, 16, 'E4']];
     for (i = 0; i < lifts.length; i++) {
       var lf = lifts[i];
       var lx = px(lf[0]), ly = pz(lf[1]), lw = lf[2] * ppm(), lh = lf[3] * ppm();
-      ctx.fillStyle = '#26343b';
+      ctx.fillStyle = C.liftF;
       ctx.fillRect(lx, ly, lw, lh);
-      ctx.strokeStyle = 'rgba(154,172,181,.42)';
+      ctx.strokeStyle = C.liftS;
       ctx.lineWidth = 1.2;
       ctx.strokeRect(lx, ly, lw, lh);
       ctx.save();
       ctx.beginPath();
       ctx.rect(lx, ly, lw, lh);
       ctx.clip();
-      ctx.strokeStyle = 'rgba(127,174,127,.24)';
+      ctx.strokeStyle = C.liftHatch;
       ctx.lineWidth = 1;
       for (var h = 0; h < 5; h++) {
         ctx.beginPath();
@@ -3285,12 +3698,12 @@
         ctx.stroke();
       }
       ctx.restore();
-      plate(lf[4], lx + 3, ly + 12, 'rgba(162,214,162,.92)', 'left', 10);
+      plate(lf[4], lx + 3, ly + 12, C.liftTxt, 'left', 10);
     }
 
     /* 备用弹射位（封存） */
     ctx.save();
-    ctx.strokeStyle = 'rgba(198,214,222,.16)';
+    ctx.strokeStyle = C.spare;
     ctx.lineWidth = 2;
     ctx.setLineDash([8, 6]);
     ctx.beginPath();
@@ -3301,7 +3714,7 @@
     ctx.restore();
 
     /* 系留点 */
-    ctx.fillStyle = 'rgba(198,214,222,.16)';
+    ctx.fillStyle = C.tie;
     for (i = 0; i < 8; i++) {
       for (var j = 0; j < 3; j++) {
         ctx.fillRect(px(28 + i * 34), pz(22 + j * 20), 1.4, 1.4);
@@ -3309,13 +3722,13 @@
     }
 
     /* 舷侧走道与甲板边灯 */
-    ctx.strokeStyle = 'rgba(217,164,65,.22)';
+    ctx.strokeStyle = C.walk;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(px(8), pz(18));
     ctx.lineTo(px(8), pz(72));
     ctx.stroke();
-    ctx.fillStyle = '#d9a441';
+    ctx.fillStyle = C.edge;
     for (i = 0; i < 14; i++) {
       ctx.fillRect(px(18 + i * 17), pz(84) - 1, 2, 2);
       ctx.fillRect(px(18 + i * 17), pz(14) - 1, 2, 2);
@@ -3324,7 +3737,7 @@
     /* 舰艏舷号，低对比压住甲板纹路 */
     ctx.save();
     ctx.globalAlpha = .18;
-    ctx.fillStyle = '#cfe0e6';
+    ctx.fillStyle = C.hullNo;
     ctx.font = 'bold 34px ui-monospace, Consolas, monospace';
     ctx.fillText('08', px(252), pz(48));
     ctx.restore();
@@ -3333,7 +3746,9 @@
   /* 空中待机区：待机梯队与进近航线的海面示意 */
   function drawHoldingArea() {
     var L = G.level.pattern;
-    if (!L || G.level.mode !== 'recover') return;
+    /* 只要这一关有着舰几何就画：返航九关通用之后，任何一关都可能有人
+     * 在等待航线里，进近航线也就不再是「回收关专属」的东西。 */
+    if (!L || !G.level.landing) return;
     var ctx = G.ctx;
     var n = G.world.aircraft.filter(function (a) {
       return a.state === 'holding';
@@ -3408,8 +3823,9 @@
         ctx.stroke();
       }
 
-      /* 着舰区是否被占：用琥珀/红色边线提示 */
-      var blocked = isRecov() ? G.world.landingBlockedBy(null) : null;
+      /* 着舰区是否被占：用琥珀/红色边线提示。
+       * 现在九关都有着舰几何，所以不再按 isRecov() 收，只看「带上有没人」。 */
+      var blocked = G.world.landingBlockedBy(null);
       if (blocked) {
         ctx.strokeStyle = 'rgba(201,84,63,.85)';
         ctx.lineWidth = 1.6;
@@ -3443,7 +3859,7 @@
           ctx.setLineDash([]);
           /* 标签放上方：下方是 E4 升降机的铭牌，叠上去两边都看不清 */
           plate(occ ? '弹射位 3 · 占用' : '弹射位 3 · 与着舰带重叠',
-            px(cx0), pz(cz0) - 16, occ ? '#f6cd77' : 'rgba(233,182,79,.78)', 'center', 10.5);
+          px(cx0), pz(cz0) - 16, occ ? '#f6cd77' : 'rgba(233,182,79,.78)', 'center', 10.5);
         }
       }
       ctx.restore();
@@ -3606,6 +4022,9 @@
 
   function drawStations() {
     var ctx = G.ctx, i, n;
+    /* 军用皮肤下站位只用绿的一族：系的环、框、注记都靠亮度分层次，
+       不再用琥珀/蓝区分机位种类——参考图上所有非告警的东西都是绿的。 */
+    var M = isAir();
 
     /* 停机位：系留环 + 十字 */
     for (i = 0; i < G.world.nodes.length; i++) {
@@ -3613,12 +4032,12 @@
       if (n.kind !== 'spot') continue;
       var sx = px(n.x), sy = pz(n.z);
       ctx.save();
-      ctx.strokeStyle = 'rgba(217,164,65,.34)';
+      ctx.strokeStyle = M ? 'rgba(51,255,102,.38)' : 'rgba(217,164,65,.34)';
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.arc(sx, sy, 5.4 * ppm(), 0, 6.2832);
       ctx.stroke();
-      ctx.strokeStyle = 'rgba(217,164,65,.22)';
+      ctx.strokeStyle = M ? 'rgba(51,255,102,.22)' : 'rgba(217,164,65,.22)';
       ctx.beginPath();
       ctx.moveTo(sx - 3, sy);
       ctx.lineTo(sx + 3, sy);
@@ -3631,23 +4050,23 @@
        * 是把牌子推远到与隔壁机位重叠，不如该留的时候留、该省的时候省：
        * 空位才是你要挑的目的地，位上有飞机时看呼号牌就够了。 */
       if (!spotOccupied(n)) {
-        plate(n.label, sx + 10, sy + 4, 'rgba(233,182,79,.95)', 'left', 10.5, true);
+        plate(n.label, sx + 10, sy + 4, M ? 'rgba(51,255,102,.95)' : 'rgba(233,182,79,.95)', 'left', 10.5, true);
       }
     }
 
     /* FUEL：加油位与输油管 */
-    wrect(32, 17, 15, 10, '#1d2b31', '#6fa9bf', 1);
-    ctx.strokeStyle = 'rgba(111,169,191,.38)';
+    wrect(32, 17, 15, 10, M ? '#02100a' : '#1d2b31', M ? MIL.line2 : '#6fa9bf', 1);
+    ctx.strokeStyle = M ? 'rgba(51,255,102,.38)' : 'rgba(111,169,191,.38)';
     ctx.beginPath();
     ctx.moveTo(px(32), pz(17));
     ctx.lineTo(px(47), pz(27));
     ctx.moveTo(px(47), pz(17));
     ctx.lineTo(px(32), pz(27));
     ctx.stroke();
-    plate('加油位', px(32) + 2, pz(26), '#a8dbec', 'left', 10.5);
+    plate('加油位', px(32) + 2, pz(26), M ? MIL.ink : '#a8dbec', 'left', 10.5);
     ctx.beginPath();
     ctx.arc(px(39.5), pz(22), 2.2 * ppm(), 0, 6.2832);
-    ctx.strokeStyle = '#6fa9bf';
+    ctx.strokeStyle = M ? MIL.ink : '#6fa9bf';
     ctx.lineWidth = 1.2;
     ctx.stroke();
 
@@ -3655,16 +4074,16 @@
      * 波次关里这块站位对预警机是「整备位」（做设备自检），所以标签跟着机种走：
      * 只要本关有电子战机，就标成「整备 / 挂弹」，免得学生以为它也要挂导弹。 */
     var hasService = hasServiceNode();
-    wrect(72, 17, 16, 10, '#2d2819', '#c9a35a', 1);
-    plate(hasService ? '整备 / 挂弹' : '挂弹位', px(72) + 3, pz(26), '#f0d192', 'left', 10.5);
+    wrect(72, 17, 16, 10, M ? '#0d1002' : '#2d2819', M ? MIL.amber : '#c9a35a', 1);
+    plate(hasService ? '整备 / 挂弹' : '挂弹位', px(72) + 3, pz(26), M ? MIL.amber : '#f0d192', 'left', 10.5);
     for (i = 0; i < 3; i++) {
-      ctx.fillStyle = '#d9a441';
+      ctx.fillStyle = M ? MIL.amber : '#d9a441';
       ctx.fillRect(px(75 + i * 4), pz(21), 2.2 * ppm(), 1.0 * ppm());
     }
 
     /* ELEV：左舷舷侧升降机，外飘平台，黄黑警示边 */
-    wrect(26, 76, 26, 20, '#202b25', '#7fae7f', 1);
-    ctx.strokeStyle = 'rgba(217,164,65,.62)';
+    wrect(26, 76, 26, 20, M ? '#02100a' : '#202b25', M ? MIL.line2 : '#7fae7f', 1);
+    ctx.strokeStyle = M ? MIL.amber : 'rgba(217,164,65,.62)';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(px(26), pz(76));
@@ -3672,8 +4091,8 @@
     ctx.moveTo(px(26), pz(96));
     ctx.lineTo(px(52), pz(96));
     ctx.stroke();
-    plate('升降机 1', px(28), pz(94), '#c2e6c6', 'left', 10.5);
-    ctx.strokeStyle = 'rgba(127,174,127,.5)';
+    plate('升降机 1', px(28), pz(94), M ? MIL.ink : '#c2e6c6', 'left', 10.5);
+    ctx.strokeStyle = M ? MIL.ghost : 'rgba(127,174,127,.5)';
     ctx.lineWidth = 1;
     for (i = 0; i < 5; i++) {
       ctx.beginPath();
@@ -3688,7 +4107,7 @@
     drawCat('C3', 230);
 
     /* DC：损管站。只在有损管配置的关卡（C06）出现——
-       画成带卷帘门的方舱，两支队伍从这里出发。 */
+    画成带卷帘门的方舱，两支队伍从这里出发。 */
     if (G.level.dc && G.world.byId.DC) {
       var d = G.world.byId.DC;
       wrect(d.x - 9, d.z - 7, 18, 14, '#2a1d1d', '#c97a5e', 1.2);
@@ -3822,7 +4241,9 @@
     var n = G.world.byId[id], ctx = G.ctx;
     if (!n) return;
     var down = G.world.isOffline(id);
-    var col = down ? 'rgba(120,132,139,.44)' : (n.occ ? '#d08a6a' : 'rgba(196,122,95,.62)');
+    var col = down ? 'rgba(120,132,139,.44)'
+      : (isAir() ? (n.occ ? '#ffd400' : 'rgba(255,212,0,.62)')
+        : (n.occ ? '#d08a6a' : 'rgba(196,122,95,.62)'));
     var x0 = px(n.x), y0 = pz(n.z), x1 = px(xEnd);
     var startX = id === 'C3' ? 96 : Math.max(0, n.x - 64);
     var startZ = id === 'C3' ? 82 : n.z;
@@ -3836,7 +4257,8 @@
     ctx.moveTo(xs, ys);
     ctx.lineTo(x1, ye);
     ctx.stroke();
-    ctx.strokeStyle = down ? 'rgba(120,132,139,.20)' : 'rgba(196,122,95,.30)';
+    ctx.strokeStyle = down ? 'rgba(120,132,139,.20)'
+      : (isAir() ? 'rgba(255,212,0,.30)' : 'rgba(196,122,95,.30)');
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(xs, ys - 3);
@@ -3857,21 +4279,23 @@
       ctx.stroke();
       plate(id + ' 检修', x0 - 13, y0 + 4, 'rgba(141,153,160,.86)', 'right', 10, true);
       if (curSelectedNode() === id) {
-        ctx.strokeStyle = '#f0c266';
+        ctx.strokeStyle = isAir() ? MIL.amber : '#f0c266';
         ctx.lineWidth = 1.6;
         ctx.strokeRect(x0 - 12, y0 - 12, 24, 24);
       }
       return;
     }
 
-    /* 喷流偏流板 */
-    ctx.fillStyle = 'rgba(201,84,63,.38)';
+    /* 喷流偏流板。军用皮肤下这块是唯一该用品红的地方：它是甲板上
+       真正会把人和飞机吹翻的东西，参考图也只用品红标这类高温危险区。 */
+    var blastF = isAir() ? 'rgba(255,0,85,.34)' : 'rgba(201,84,63,.38)';
+    var blastS = isAir() ? 'rgba(255,0,85,.85)' : 'rgba(224,120,96,.75)';
+    ctx.fillStyle = blastF;
     if (id === 'C3') {
-      poly([[152, 73], [154, 70], [168, 82], [166, 85]], 'rgba(201,84,63,.38)',
-        'rgba(224,120,96,.75)', 1);
+      poly([[152, 73], [154, 70], [168, 82], [166, 85]], blastF, blastS, 1);
     } else {
       ctx.fillRect(x0 - 6, y0 - 8, 7, 16);
-      ctx.strokeStyle = 'rgba(224,120,96,.75)';
+      ctx.strokeStyle = blastS;
       ctx.lineWidth = 1;
       ctx.strokeRect(x0 - 6, y0 - 8, 7, 16);
     }
@@ -3888,7 +4312,7 @@
     /* 弹射位用短编号挂在轨道起点左侧：全称在右栏按钮和图例里，画布上只留代号 */
     plate(id, x0 - 13, y0 + 4, col, 'right', 10.5, true);
     if (curSelectedNode() === id) {
-      ctx.strokeStyle = '#f0c266';
+      ctx.strokeStyle = isAir() ? MIL.amber : '#f0c266';
       ctx.lineWidth = 1.6;
       ctx.strokeRect(x0 - 12, y0 - 12, 24, 24);
     }
@@ -3971,6 +4395,8 @@
       y = pz(p.z);
       ang = G.world.heading(ac);
       color = stateColor(ac);
+      /* 军用皮肤下把状态色压进三色体系：甲板已经够暗，再叠原色会花 */
+      if (isAir()) color = milInk(color);
 
       /* 空中梯队：虚线待机圈 + 高度注记，与甲板上的飞机区分 */
       var inAir = ac.state === 'holding' || ac.state === 'approach' || ac.state === 'rollout';
@@ -3980,7 +4406,7 @@
       }
 
       drawAircraftShape(x, y, ang, color, inAir ? 0.92 : 1, ac.ord,
-        ac.spec ? ac.spec.shape : 'jet', ac.spec && ac.spec.fold && ac.folded);
+      ac.spec ? ac.spec.shape : 'jet', ac.spec && ac.spec.fold && ac.folded);
 
       if (ac.state === 'fueling' || ac.state === 'arming') {
         /* 整备进度条：时长必须问内核要，不能直接读 rules.fuelTime / armTime——
@@ -3995,7 +4421,7 @@
         ctx.fillRect(x - 15, y - 25, 30 * clamp(frac, 0, 1), 4);
         /* 整备中的飞机在呼号后面标一句，避免只有一根看不出含义的小条 */
         plate(ac.state === 'fueling' ? '加油中' : (ac.spec && ac.spec.service ? '自检中' : '挂弹中'),
-          x, y + 30, ac.state === 'fueling' ? '#a8dbec' : '#f6cd77', 'center', 10);
+        x, y + 30, ac.state === 'fueling' ? '#a8dbec' : '#f6cd77', 'center', 10);
       }
 
       /* 油量条 */
@@ -4007,7 +4433,7 @@
 
       var short = ac.short || ac.callsign.replace('游隼 ', '隼');
       plate(short, x, y - 40, ac === G.sel ? '#f6cd77' : color,
-        'center', 11, true);
+      'center', 11, true);
 
       if (ac === G.sel) {
         C.circle(G.ctx, x, y, 21, 'rgba(246,205,119,.95)', 1.6);
@@ -4075,9 +4501,9 @@
     head = 3.4 + 1.6 * k;
     hair(11.5, 0, 11.5 + len, 0, 'rgba(246,205,119,' + (0.30 + 0.34 * k) + ')', 1.2);
     hair(11.5 + len, 0, 11.5 + len - head, -head * 0.66,
-      'rgba(246,205,119,' + (0.34 + 0.30 * k) + ')', 1.2);
+    'rgba(246,205,119,' + (0.34 + 0.30 * k) + ')', 1.2);
     hair(11.5 + len, 0, 11.5 + len - head, head * 0.66,
-      'rgba(246,205,119,' + (0.34 + 0.30 * k) + ')', 1.2);
+    'rgba(246,205,119,' + (0.34 + 0.30 * k) + ')', 1.2);
   }
 
   /* 拦阻：机头刹车矢量收缩 + 机尾四条拦阻索刻线逐条熄灭 + 剩余滑跑虚线 */
@@ -4095,7 +4521,7 @@
     len = 4 + 30 * (1 - k);
     hair(12, 0, 12 + len, 0, 'rgba(240,184,162,' + (0.18 + 0.30 * (1 - k)) + ')', 1.2);
     hair(12 + len, -4, 12 + len, 4,
-      'rgba(240,184,162,' + (0.22 + 0.34 * (1 - k)) + ')', 1.2);
+    'rgba(240,184,162,' + (0.22 + 0.34 * (1 - k)) + ')', 1.2);
 
     /* 四条拦阻索：越过一条就暗一条，位置固定在机身尾部附近，不随世界时间漂移 */
     for (i = 0; i < 4; i++) {
@@ -4158,7 +4584,7 @@
     for (i = 0; i < 10; i++) {
       on = i / 10 < frac;
       hair(gx - i * 4, y + 26, gx - i * 4, y + 32,
-        on ? col : 'rgba(198,214,222,.16)', 1);
+      on ? col : 'rgba(198,214,222,.16)', 1);
     }
     ctx.restore();
   }
@@ -4340,8 +4766,8 @@
    * 尺寸放大到 1.30：它本来就更重更大，画成一样大会让人以为「重」只是数值。 */
   function drawHeavyShape(color, ord) {
     var ctx = G.ctx, i;
-    var WING = '#adb8bd';       /* 翼面比甲板亮两档，避免糊进底色 */
-    var WING_EDGE = '#1d2b33';
+    var WING = isAir() ? '#0b2a16' : '#adb8bd';  /* 翼面比甲板亮两档，避免糊进底色 */
+    var WING_EDGE = isAir() ? 'rgba(51,255,102,.55)' : '#1d2b33';
 
     /* 机身：钝头、宽体、双发 */
     ctx.beginPath();
@@ -4473,8 +4899,8 @@
    * 所以翼面用浅灰实色 + 深色描边，靠「亮面压暗边」的对比把轮廓读出来。 */
   function drawPropShape(color, ord, folded) {
     var ctx = G.ctx, i;
-    var WING = '#b9c6cd';       /* 翼面浅灰：比甲板亮两档 */
-    var WING_EDGE = '#20303a';  /* 翼根暗边，把机翼从甲板上「切」出来 */
+    var WING = isAir() ? '#0b2a16' : '#b9c6cd';   /* 翼面浅灰：比甲板亮两档 */
+    var WING_EDGE = isAir() ? 'rgba(51,255,102,.55)' : '#20303a';  /* 翼根暗边，把机翼从甲板上「切」出来 */
 
     /* 机身（状态色），沿用喷气机的画法：先填后描 */
     ctx.beginPath();
@@ -4666,7 +5092,7 @@
      * 屏上却写着空域无目标）。 */
     demo: runDemo,
     /* 自检用：正常运行时事件在每帧 frame() 里被取走，测试里没有帧循环，
-       所以要能手动把积压事件冲出来，否则「报警/日志」类断言永远看不到内容。 */
+    所以要能手动把积压事件冲出来，否则「报警/日志」类断言永远看不到内容。 */
     pump: processEvents,
     pos: function (id) {
       var ac = G.world.aircraftById(id);

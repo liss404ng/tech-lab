@@ -128,7 +128,7 @@ a.btn:hover { border-color: var(--amber); color: var(--ink); background: var(--p
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 330px minmax(0, 1fr) 352px;
+  grid-template-columns: 330px minmax(0, 1fr) 392px;
   gap: 10px;
   padding: 10px;
 }
@@ -150,7 +150,11 @@ a.btn:hover { border-color: var(--amber); color: var(--ink); background: var(--p
    选中卡能拿到 200 px 上下，信息区和按钮一次全露出来。 */
 #right {
   min-height: 0;
-  overflow: hidden;
+  /* 兜底是滚动，不是裁切：右栏的内容高度取决于「底栏给多高 + 窗口多高」，
+     这两个都是外部条件，任何固定写法都会在某个尺寸下把按钮挤出面板。
+     裁切会让按钮彻底点不到，滚动至少还能点到——所以这里只裁横向。 */
+  overflow-y: auto;
+  overflow-x: hidden;
   display: grid;
   /* 只写 rows 不写 columns 时，隐式列按内容的 max-content 撑开：
      1180 断点下右栏列宽 300，三块面板却被撑到 377，按钮直接裁到窗口外。
@@ -164,11 +168,33 @@ a.btn:hover { border-color: var(--amber); color: var(--ink); background: var(--p
 /* 选中飞机做成「上滚下钉」：只有信息区滚动，按钮组和提示钉在面板底部。
    右栏可用高度约 500 px，遥测占 254，报警占 82，剩下的全给这里；
    按钮跟着滚动会把「放飞」挤到折叠线以下，那正是上一版的问题。 */
-#panel-select { display: flex; flex-direction: column; min-height: 0; }
+/* 选中面板整体可滚：这是最后一道保险。
+   卡片最小 56 px、按钮组 130 px、面板内边距 22 px，加起来 208 px 是
+   「一排按钮全露出来」的硬下限。空情关雷达吃掉底栏 296 px 时右栏只有
+   325，遥测再拿 164，选中面板就只剩 153——差的那 55 px 没有别的地方
+   可借（遥测里每一项都是这一关的读数）。让它滚动，至少每个按钮都点得到；
+   裁切会让「弹射位 3」「提上甲板」直接消失，而那正是放开按钮要解决的问题。 */
+#panel-select { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
 #panel-select .panel-head { flex: 0 0 auto; }
-#panel-select .sel-scroll { flex: 1 1 auto; min-height: 40px; overflow-y: auto; overflow-x: hidden; }
-#panel-select .sel-ops { flex: 0 0 auto; }
-#panel-select .sel-ops[hidden] { display: none; }
+/* 信息区吃掉全部余量，按钮组永远钉在面板底部。
+   这里换过三次写法，最后定在 flex:1 1 auto：
+   ① 最早是 flex:0 1 auto —— 卡片按内容收，多余空间留在最下面。遥测搬走以后
+      这样确实好看，但它同时意味着「高度不够时先压按钮」：雷达常驻之后
+      右栏在 1366 下只剩 386 px，遥测吃掉 187，选中面板只剩 199，
+      而卡片 + 12 个按钮要 313 —— 结果 9 个按钮掉到面板外面，点都点不到。
+   ② 改成 flex:1 1 auto 后，余量归卡片、缺口也从卡片扣，按钮组
+      因为写了 flex:0 0 auto 永远不会被压。卡片最小留 56 px（够看两行：
+      油量条 + 挂弹槽），再不够就由外层 #panel-select 整块滚动兜底。 */
+#panel-select .sel-scroll { flex: 1 1 auto; min-height: 56px; overflow-y: auto; overflow-x: hidden; }
+/* 操作区用 id 选：它只带 id 没有 class，
+   写成 .sel-ops 时这两条规则从来没生效过，按钮区会被当成普通块参与拉伸 */
+#panel-select #sel-ops { flex: 0 0 auto; }
+#panel-select #sel-ops[hidden] { display: none; }
+/* 面板被 grid 拉伸时，把余量压在末尾而不是插进内容中间。
+   这里必须是 0：信息区已经改成 flex:1 1 auto，如果末尾再留一个弹性块，
+   余量会被这两者平分，选中卡只能拿到一半，白白空出一截没用上。
+   ::after 留着只是为了让「隐藏状态下面板不被拉出个空洞」这条老规则继续生效。 */
+#panel-select::after { content: ''; flex: 0 0 0; }
 
 .panel {
   background: var(--panel);
@@ -260,9 +286,12 @@ h1 { font-size: 24px; margin: 3px 0 3px; letter-spacing: .01em; color: var(--ink
   overflow: hidden;
 }
 #scene { display: block; width: 100%; height: 100%; }
+/* 视图标题贴在右上角：左上角让给事件日志浮窗，两者叠一起会把标题盖住。
+   浮窗的宽度上限里给标题留了 240 px（见 .log-float 的 width），
+   所以不管窗口多窄，两条都不会撞上。 */
 #view-label {
-  position: absolute; top: 9px; left: 11px;
-  font-family: var(--mono); font-size: 11.5px; letter-spacing: .08em;
+  position: absolute; top: 13px; right: 12px;
+  font-family: var(--mono); font-size: 11px; letter-spacing: .06em;
   color: #b6c8d0; pointer-events: none;
 }
 #op-hint {
@@ -275,6 +304,86 @@ h1 { font-size: 24px; margin: 3px 0 3px; letter-spacing: .01em; color: var(--ink
   padding: 3px 7px;
   pointer-events: none;
 }
+/* 编队条：甲板图正下方一行，一架一格。
+   它是「动态 UI」而不是又一块静态面板：呼号、状态、油量都跟着内核实时变，
+   点一格等于在甲板上点那架飞机。放在图下面而不是压在图右缘，
+   是因为甲板本身几乎铺满画布——浮上去会把右侧的弹射位和停机位挡住，
+   而那些位置正是要点的地方。图下方本来只有图例，这一行插进去不抢地方。 */
+#hud-air {
+  flex: 0 0 auto;
+  display: flex; align-items: center; gap: 6px;
+  margin-top: 8px;
+  overflow-x: auto; overflow-y: hidden;
+}
+.hud-air-cap {
+  flex: 0 0 auto;
+  font-family: var(--mono); font-size: 11px; color: var(--ink-3);
+  letter-spacing: .10em; margin-right: 2px;
+}
+.hud-air-empty {
+  font-family: var(--mono); font-size: 11px; color: var(--ink-3); opacity: .7;
+}
+/* 格子必须能真的压窄（min-width: 0）。
+   第二关有 6 架，1180 断点下中栏只剩 580 px 上下，6 × 96 + 间距 = 606 会溢出，
+   而 overflow-x 只在最后一格露出半截——看起来像被裁掉了一架飞机。
+   现在每格均分可用宽度，内部的排布换成两行：第一行呼号独占整格，
+   第二行状态 + 油条。硬塞一行的话 91 px 里放不下「游隼 01 进近 49%」，
+   只能把呼号压没（试过，格子会变成「进近 49%」，认不出是哪一架）；
+   两行占的高度和原来一样（27 px），换来名字永远完整。 */
+.hud-row {
+  flex: 1 1 0; min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(18px, 42%);
+  column-gap: 6px; row-gap: 2px;
+  align-items: center;
+  padding: 4px 8px 5px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--line-2);
+  border-radius: 2px;
+  cursor: pointer;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.hud-row .hud-name { grid-column: 1 / -1; grid-row: 1; }
+.hud-row .hud-state { grid-column: 1; grid-row: 2; }
+.hud-row .hud-bar { grid-column: 2; grid-row: 2; }
+.hud-row:hover { border-color: var(--line-2); background: var(--panel-2); }
+/* 选中的那一格整块点亮：和甲板上选中环、右栏卡片是同一个意思 */
+.hud-row.on {
+  border-color: var(--amber);
+  border-left-color: var(--amber);
+  background: #241e0e;
+}
+/* 呼号允许被压：1180 下六格均分后每格只剩 90 px 上下，
+   「游隼 01」加状态加长条挤不下，压呼号比裁掉一格强——状态和油条才是要横比的 */
+.hud-row .hud-name {
+  flex: 0 1 auto; min-width: 0;
+  font-family: var(--mono); font-size: 11px; font-weight: 600;
+  color: var(--ink-2); letter-spacing: .02em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.hud-row.on .hud-name { color: var(--ink); }
+.hud-row .hud-state {
+  flex: 0 0 auto;
+  font-family: var(--mono); font-size: 10.5px; color: var(--ink-3);
+  white-space: nowrap;
+}
+/* 油条定宽而不是撑满：一排六格，油条要能横向比较长短，
+   跟着格宽伸缩就看不出「谁比谁少」 */
+.hud-row .hud-bar {
+  flex: 1 1 auto; min-width: 18px;
+  height: 3px; background: rgba(255,255,255,.10); border-radius: 1px;
+  overflow: hidden;
+}
+.hud-row .hud-bar i {
+  display: block; height: 100%; width: 0;
+  background: var(--green);
+}
+.hud-row .hud-bar i.low { background: var(--amber); }
+.hud-row .hud-bar i.crit { background: var(--red); }
+
 #deck-strip {
   flex: 0 0 auto;
   display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
@@ -388,41 +497,72 @@ span[hidden] { display: none; }
 #fire-bar .lb-state.warn { color: var(--amber); }
 #fire-bar .lb-state.bad { color: var(--red); }
 
-/* ---------- 右栏 ---------- */
-.tel-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
-.tel-cell {
+/* ---------- 状态带（原右栏遥测，现贴在甲板图上沿） ----------
+   变成一条横带之后，四个数不再是四个方块，而是「标签 数值」成对横排：
+   同样四个数从 110 px 高降到 34 px，中栏的甲板图基本没被吃掉
+   （甲板是宽扁的，受画布宽度约束而不是高度，上下还有余量）。
+   右栏因此空出整块高度给选中卡。 */
+#status-bar {
+  flex: 0 0 auto;
+  display: flex; align-items: center; gap: 12px;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+  background: var(--panel);
   border: 1px solid var(--line);
   border-left: 2px solid var(--line-2);
-  padding: 6px 8px;
-  display: flex; flex-direction: column; gap: 3px;
-  background: var(--panel-2);
+  border-radius: 3px;
 }
+.sb-cap {
+  font-family: var(--mono); font-size: 11px; letter-spacing: .08em;
+  color: var(--ink-3); white-space: nowrap; flex: 0 0 auto;
+}
+.sb-state {
+  font-family: var(--mono); font-size: 11px; letter-spacing: .02em;
+  color: var(--ink-2);
+  border: 1px solid var(--line-2);
+  border-radius: 2px;
+  padding: 1px 6px;
+  flex: 0 0 auto;
+}
+/* 只有「本波进度」这一格允许被压窄：第五关要念出「1 / 2 · 缺 隼 ×1」，
+   比其他三格长得多，不压窄就会把整条撑出面板、把「任务时间」挤到看不见。
+   其余三格钉死宽度（flex: 0 0 auto），否则会被一起挤扁成「已放飞 0 –」。
+   省略掉的机型清单在下方波次条里写全，不算丢信息；
+   也不能靠折行解决——折行会把整条撑成两行，把甲板压掉 24 px。 */
+.sb-cells { display: flex; align-items: stretch; flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.sb-cells .tel-cell {
+  display: flex; align-items: baseline; gap: 7px;
+  flex: 0 0 auto;
+  padding: 0 12px;
+  border: 0; border-left: 1px solid var(--line);
+  background: transparent;
+  white-space: nowrap;
+}
+.sb-cells .tel-cell:first-child { border-left: 0; padding-left: 2px; }
+#cell-ready { flex: 0 1 auto; min-width: 88px; }
+#cell-ready .tel-v { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .tel-k {
-  font-family: var(--mono); font-size: 11px; color: var(--ink-3);
+  font-family: var(--mono); font-size: 10.5px; color: var(--ink-3);
   letter-spacing: .04em;
 }
 .tel-v {
-  font-family: var(--mono); font-size: 21px; font-weight: 700;
-  color: var(--ink); letter-spacing: .02em; line-height: 1.15;
+  font-family: var(--mono); font-size: 17px; font-weight: 700;
+  color: var(--ink); letter-spacing: .02em; line-height: 1.1;
 }
-.tel-cell.warn { border-left-color: var(--amber); }
-.tel-cell.warn .tel-v { color: var(--amber-2); }
-.tel-cell.bad { border-left-color: var(--red); }
-.tel-cell.bad .tel-v { color: #f2a294; }
-/* 宽屏把四个数排成一行：遥测少占一行 60 px，选中卡的信息区才装得下燃油和挂弹。
-   右栏总高只有 500 px 上下，这一行就是「放飞」按钮能不能留在屏内的关键。
-   必须写在 .tel-v / .tel-cell 基础规则之后，否则优先级打不过、行数不变。 */
-@media (min-width: 1181px) {
-  .tel-grid { grid-template-columns: repeat(4, 1fr); gap: 6px; }
-  .tel-cell { padding: 5px 7px; gap: 2px; }
-  .tel-v { font-size: 18px; }
-  .tel-k { font-size: 10.5px; letter-spacing: .02em; }
+/* 告警仍然靠左边一道竖线 + 数字变色：横带里没有整块底色可用，
+   拿左边框当「这一格出事了」的旗子，扫一眼就能定位到是哪一格。 */
+.sb-cells .tel-cell.warn { border-left-color: var(--amber); }
+.sb-cells .tel-cell.warn .tel-v { color: var(--amber-2); }
+.sb-cells .tel-cell.bad { border-left-color: var(--red); }
+.sb-cells .tel-cell.bad .tel-v { color: #f2a294; }
+.sb-more {
+  display: flex; gap: 14px; flex-wrap: wrap;
+  margin-left: auto; padding-left: 12px;
+  border-left: 1px solid var(--line);
+  font-family: var(--mono); font-size: 11.5px; color: var(--ink-3);
+  white-space: nowrap;
 }
-.tel-more {
-  display: flex; gap: 16px; flex-wrap: wrap; margin-top: 9px;
-  font-family: var(--mono); font-size: 12px; color: var(--ink-3);
-}
-.tel-more b { color: var(--ink-2); font-weight: 600; }
+.sb-more b { color: var(--ink-2); font-weight: 600; }
 
 /* 状态横幅：把“现在最该看的一件事”固定在右栏顶部 */
 .banner {
@@ -525,39 +665,88 @@ span[hidden] { display: none; }
 #panel-alarm .alarm-list { max-height: 130px; overflow-y: auto; padding-right: 2px; }
 
 /* ---------- 日志 ---------- */
-/* 底栏高度是全局最贵的一块地：它再高，右栏和甲板就一起变矮。
-   124 px 时四行日志就看完了，可右栏的按钮因此少了一大截，
-   所以收到 104——少一行日志，换来 20 px 给右栏和画布。 */
-#log {
-  flex: 0 0 104px;
-  display: flex;
-  gap: 10px;
-  margin: 0 10px 10px;
-  padding: 7px 10px;
-  background: var(--panel);
-  border: 1px solid var(--line);
+/* 事件日志已经不占版面了：它浮在甲板图右下角，是一条可拖动、可收起的浮窗。
+   底栏因此让出整条 104 px——那本来是全局最贵的一块地，底栏每多 20 px，
+   右栏的按钮和甲板就一起矮 20 px。日志真正被读的时候只有复盘那几分钟，
+   却要一直摊在最贵的位置上，这就是把它浮起来的原因。
+   底栏现在只剩空情关的雷达，其余关卡整条不存在（#dock 见下）。 */
+/* 默认是「收起的条」，压在图上沿左侧：那儿在每一关都是空白海面，
+   而甲板永远是斜着占中间的，四角里只有左上、左下不会压到东西。
+   收起态只有一行高（标题 + 最后一条），所以它压掉的东西几乎可以忽略；
+   展开才浮起一块，那时候用户主动要看，挡住甲板也认了。
+   位置没拖过就永远贴角（left/top），拖过之后改成 left/top 记死。 */
+.log-float {
+  position: absolute; left: 10px; top: 10px; z-index: 6;
+  /* 宽度上限要减去 292 px：右上角的视图标题（「CV-08 · 第 3 甲板 · …」）是右对齐的，
+     最长的第 10 关带幕名（「CV-08 · 毕业考 · 第 1 幕 · 黎明突击」）约 244 px，
+     加 12 px 右距、再留 26 px 空隙，才刚好不顶到浮窗的「展开」按钮上。 */
+  width: min(430px, calc(100% - 292px));
+  min-width: 240px;
+  max-height: min(156px, calc(100% - 40px));
+  display: flex; flex-direction: column;
+  background: rgba(13,20,26,.93);
+  border: 1px solid var(--line-2);
   border-radius: 3px;
   overflow: hidden;
+  /* 浮窗压在甲板上，所以默认半透明、鼠标移上去才完全不透明——
+     不挡视线，但要读的时候一碰就清楚。 */
+  opacity: .82;
+  transition: opacity .12s linear;
 }
-/* 空情关的底栏要高一点：雷达圆盘按底栏高度画，124 px 的底栏只能给出
-   半径 40 上下的圆，连航向矢量都画不清。
-   但也不能一直往上抬——底栏每多 20 px，右栏的按钮就少 20 px。
-   192 是两边都还能忍的折中：圆盘半径 76 左右，右栏操作区仍然完整。
-   其余关卡没有雷达，底栏仍是 104，不多占画布。 */
-#log:has(.radar:not([hidden])) { flex: 0 0 192px; }
-.log-wrap {
+.log-float:hover, .log-float:focus-within, .log-float.dragging { opacity: 1; }
+.lf-head {
+  flex: 0 0 auto;
+  display: flex; align-items: center; gap: 7px;
+  padding: 3px 8px;
+  background: var(--panel-3);
+  border-bottom: 1px solid var(--line);
+  font-family: var(--mono); font-size: 10.5px; letter-spacing: .10em;
+  color: var(--ink-3);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.log-float.dragging .lf-head { cursor: grabbing; }
+.lf-cap { flex: 0 0 auto; color: var(--ink-2); }
+/* 条数：日志有 80 条上限，滚上去之后就不知道「还有多少没看」。
+   这个数一直涨到 80 就说明该翻上去了。 */
+.lf-count {
+  flex: 0 0 auto;
+  font-size: 9.5px; letter-spacing: .04em;
+  padding: 0 4px; border: 1px solid var(--line); border-radius: 2px;
+  color: var(--ink-3);
+}
+/* 最后一条：收起态下日志唯一的可见内容。留它是因为「清空尾流区」
+   「复飞」这类提示是当下就要反应的，全藏起来等于没提示。
+   单行截断，不带换行——一行高度就是收起态的全部成本。 */
+.lf-last {
   flex: 1 1 auto; min-width: 0;
+  color: var(--ink-2); letter-spacing: .02em;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.log-float.collapsed .lf-last { display: block; }
+.log-float:not(.collapsed) .lf-last { display: none; }
+.lf-btn {
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-family: var(--mono); font-size: 10px; letter-spacing: .06em;
+  color: var(--ink-2);
+  background: transparent; border: 1px solid var(--line);
+  border-radius: 2px; padding: 1px 6px; cursor: pointer;
+}
+.lf-btn:hover { color: var(--ink); border-color: var(--amber); }
+.log-float .log-wrap {
+  flex: 1 1 auto; min-height: 0;
   display: flex; gap: 12px; overflow: hidden;
+  padding: 5px 8px 6px;
 }
-.log-wrap[hidden] { display: none; }
-.log-cap {
-  flex: 0 0 70px; font-family: var(--mono); font-size: 11px;
-  color: var(--ink-3); letter-spacing: .08em; padding-top: 2px;
-}
-.log-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.log-float .log-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+/* 收起：日志区整块让出来，浮窗只剩标题栏那一行。 */
+.log-float.collapsed .log-wrap { display: none; }
+.log-float.collapsed { max-height: none; }
 .log-row {
-  display: grid; grid-template-columns: 58px 54px 1fr; gap: 8px;
-  font-family: var(--mono); font-size: 12px; color: var(--ink-2); line-height: 1.5;
+  display: grid; grid-template-columns: 52px 46px 1fr; gap: 7px;
+  font-family: var(--mono); font-size: 11.5px; color: var(--ink-2); line-height: 1.45;
 }
 .log-row .lt { color: var(--ink-3); }
 .log-row .lk { color: var(--blue); font-weight: 600; }
@@ -565,18 +754,37 @@ span[hidden] { display: none; }
 .log-row.warn .lk { color: var(--amber); }
 .log-row.alarm .lk { color: #f2a294; }
 
-/* ---------- 空情显示器（C08） ----------
-   底部原有的一整条事件日志，在空情关拆成「雷达 + 日志」左右两块：
-   雷达固定 430 px 贴在左边，日志吃掉剩下的宽度。
-   为什么不把日志藏起来换成整幅雷达——复盘是这套游戏的教学环节，
-   学生要能回头指出「第 40 秒我该派那架」，日志不能没有。
-
-   尺寸是量出来的，不是拍的：雷达半径 = min(宽, 高) / 2 - 边距，
-   底栏给 200 px 高、430 px 宽时画布约 176 px，半径 70 出头，
-   12 个方位刻度、3 圈量程标、4 个航迹点才排得开、不互相咬字。
-   底栏再矮（124 px）就只能看见几个点，看不出航向和距离。 */
+/* ---------- 底栏（只剩空情关的雷达） ----------
+   日志浮起来之后，底栏对九个关卡来说已经不存在了：#dock 里只有一个
+   hidden 的雷达，整条高度是 0，画布直接吃到窗口底边。
+   空情关例外——雷达必须给足高度才画得清，所以那一关底栏才长回来。 */
+#dock {
+  flex: 0 0 0;
+  display: flex;
+  gap: 10px;
+  margin: 0 10px 10px;
+  padding: 0;
+  min-height: 0;
+}
+/* 雷达不在时（其余九关）整条底栏连外边距一起收掉：
+   留着 10 px 下边距，画布就永远差最后 10 px 到窗口底边。 */
+#dock:not(:has(.radar:not([hidden]))) { display: none; }
+/* 雷达九关常驻之后，底栏高度是全局预算问题，不再是空情关一家的事：
+   296 px 是「雷达主操作面」的尺寸，但九关都按这个高度付账时，
+   右栏只剩 325 px——遥测 166 + 选中面板 130，12 个按钮里 4 个掉出面板。
+   所以分层：空情关仍给 296（那一关雷达是主操作面），其余关给 208
+   （雷达退成辅助读数，圆盘半径仍有 70 上下，方位数排得开）。 */
+#dock:has(.radar:not([hidden])) { flex: 0 0 208px; padding: 0; }
+/* 空情关的雷达是主操作面，要更大的圆盘——但那 88 px 是从右栏身上割的。
+   窗口高到 860 px 以上时右栏撑得住（325 → 411），矮窗口里撑不住：
+   选中面板只剩 153 px，而卡片 + 7 个按钮要 239。
+   所以按窗口高度二选一，而不是按关卡一刀切：
+   高窗口给 296（圆盘半径 108），矮窗口给 208（半径 70，读数照样可读）。 */
+@media (min-height: 860px) {
+  body.mil #dock:has(.radar:not([hidden])) { flex: 0 0 296px; }
+}
 .radar {
-  flex: 0 0 468px;
+  flex: 0 0 512px;
   display: flex; flex-direction: column; gap: 4px;
   padding: 5px 8px 6px;
   background: var(--panel-2);
@@ -585,11 +793,17 @@ span[hidden] { display: none; }
   overflow: hidden;
 }
 .radar[hidden] { display: none; }
+/* 表头允许折成两行：雷达涨到 512 px 之后，量程那一段在 1180 档
+   仍然差十几个像素放不进去。底部一栏本来就有余量（圆盘是方的，
+   高度才是瓶颈），折一行只让画布少 15 px，比把「每环 12 km」截成
+   「每环 1」好得多——那半句正是这一栏唯一没法从别处读到的东西。 */
 .radar-head {
-  display: flex; align-items: baseline; gap: 9px;
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 9px;
+  row-gap: 1px;
   font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em;
   color: var(--ink-3); white-space: nowrap;
 }
+.radar-head > * { flex: 0 0 auto; }
 .radar-head .rh-name { color: var(--green); letter-spacing: .1em; }
 .radar-head .rh-tag { color: var(--ink-3); font-size: 9.5px; }
 /* 中继读数：这一关唯一会变的时间数字。关掉时是暗的，
@@ -755,7 +969,7 @@ span[hidden] { display: none; }
    按钮行就能整排露出来，不靠滚动。 */
 @media (max-width: 1180px) {
   #body { grid-template-columns: 280px minmax(0, 1fr) 300px; gap: 8px; padding: 8px; }
-  #log { margin: 0 8px 8px; flex-basis: 88px; }
+  #dock { margin: 0 8px 8px; }
   .brand-sub { display: none; }
   .fps { display: none; }
   .brief-desc, .teach, .quiz { font-size: 13px; }
@@ -775,12 +989,14 @@ span[hidden] { display: none; }
   .sel-actions { gap: 4px; margin-top: 7px; }
   .sel-actions .btn { padding: 4px 6px; font-size: 11px; }
   .sel-hint { margin-top: 6px; font-size: 11.5px; }
-  /* 这一档底部原本只有 96 px 高。雷达要塞进去就得同时做两件事：
-     ① 把空情关的底栏抬到 200 px（其余关卡仍是 96，画布不白让高度）；
+  /* 这一档底栏只剩雷达（日志浮在画布上）。雷达要塞进去就得同时做两件事：
+     ① 底栏保持 208 px —— 九关都常驻之后这里是全局预算，空情关也不能独吞；
+        1180 宽时右栏只有 391 px，底栏多要 28 px，空情关的选中面板就压到
+        165 px，7 个按钮里 2 个点不到（实测）；
      ② 读数从三列改两列，航迹列表只留两条 —— 高度不够时先砍信息，不砍字号，
         字号一缩到底就没人看了。 */
-  #log:has(.radar:not([hidden])) { flex-basis: 200px; }
-  .radar { flex: 0 0 412px; padding: 4px 6px 5px; gap: 3px; }
+  #dock:has(.radar:not([hidden])) { flex-basis: 208px; }
+  .radar { flex: 0 0 448px; padding: 4px 6px 5px; gap: 3px; }
   .radar-head { font-size: 9.5px; letter-spacing: 0; gap: 7px; }
   .radar-head .rh-tag { display: none; }
   /* 这一档表头本来就挤（412 px 宽要装下名称、扇区、量程、中继），
@@ -804,12 +1020,11 @@ span[hidden] { display: none; }
   #right { margin-top: 10px; }
   #center { margin: 0; }
   #scene-wrap { height: 380px; }
-  #log { height: 130px; flex-wrap: wrap; }
-  /* 900 断点整页纵排：没有横向空间了，雷达只能横过来占上面一条，日志压在下面。
-     这一档雷达给 150 px 高（画布照旧是方的，宽度跟着高度走），
+  /* 900 断点整页纵排：没有横向空间了，雷达只能横过来占一条。
+     这一档雷达给 244 px 高（画布照旧是方的，宽度跟着高度走），
      读数一行横排、航迹列表吃掉剩下的宽度。
-     底栏高度按「雷达 150 + 间隙 8 + 日志 130 + 内边距」算，少给就会裁掉最后一行日志。 */
-  .radar { flex: 1 1 100%; flex-direction: column; gap: 3px; height: 176px; padding: 5px 8px; }
+     日志已经不在底栏里了（它浮在画布上），所以底栏只要装下雷达本身。 */
+  .radar { flex: 1 1 100%; flex-direction: column; gap: 3px; height: 244px; padding: 5px 8px; }
   .radar-head { flex: 0 0 auto; width: auto; flex-direction: row; gap: 9px; }
   .radar-head .rh-tag { display: inline; }
   .radar-body { flex: 1 1 auto; flex-direction: row; align-items: stretch; gap: 10px; min-height: 0; height: auto; }
@@ -821,17 +1036,220 @@ span[hidden] { display: none; }
   .rs-track { grid-template-columns: 24px 34px 54px 1fr; font-size: 9.5px; gap: 7px; }
   .rs-track .tk-st { display: block; }
   .rs-note { flex: 0 0 auto; margin-top: 1px; font-size: 9.5px; }
-  #log:has(.radar:not([hidden])) { height: 330px; }
+  #dock:has(.radar:not([hidden])) { height: 244px; }
   .sel-actions { grid-template-columns: repeat(3, 1fr); }
   #topbar { height: auto; min-height: 56px; flex-wrap: wrap; padding: 8px 12px; gap: 10px; }
   .clock { margin-left: 0; }
   .panel { margin-bottom: 8px; }
 }
 
+/* ==================================================================
+   军用仪表皮肤（.mil）——只挂在空情关 C08 的 body 上
+   ------------------------------------------------------------------
+   来源是战机座舱警告板：黑底、荧光绿等宽字符、品红告警、琥珀警示、
+   1 px 细框、无圆角、无灰色中间调。做法是把令牌整体换掉，而不是
+   给每个组件写一套新规则——所有面板/按钮/读数都是读令牌的，
+   换令牌等于一次性换肤，切关时只要摘一个 body 类就回到原样。
+   注意：自检脚本禁用渐变，所以这里的"斜纹/扫描线"
+   一律用纯色细线（伪元素 + border）拼，不用渐变。
+   ================================================================== */
+body.mil {
+  --bg: #000000;
+  --panel: #020705;
+  --panel-2: #05100a;
+  --panel-3: #0a1d12;
+  --line: #123a20;
+  --line-2: #1f6b38;
+  --ink: #d8ffe4;
+  --ink-2: #7ef0a1;
+  --ink-3: #3f9d63;
+  --amber: #ffd400;
+  --amber-2: #ffe95c;
+  --green: #33ff66;
+  --red: #ff0055;
+  --blue: #3fffd0;
+  --sea: #000000;
+  --deck: #05120a;
+  background: #000;
+  font-family: var(--mono);
+}
+/* 顶栏：黑底 + 下缘一道荧光细线，和参考图的仪表分区头一样 */
+body.mil #topbar {
+  background: #000;
+  border-bottom: 1px solid var(--line-2);
+}
+body.mil .brand-ship { color: var(--green); text-shadow: none; }
+body.mil .brand-sub { color: var(--ink-3); }
+body.mil #mission-no { color: var(--amber); }
+body.mil .clock { color: var(--green); }
+
+/* 面板：去圆角、近黑填充、1 px 绿框；
+   四角用伪元素补短角标——座舱面板都是这种"四角括线"的框，
+   比整圈实线更像仪表，又不需要额外 DOM。 */
+body.mil .panel,
+body.mil #status-bar,
+body.mil .log-float,
+body.mil .radar {
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  border-radius: 0;
+}
+body.mil .panel { position: relative; }
+body.mil .panel::before,
+body.mil .panel::after {
+  content: ''; position: absolute; width: 9px; height: 9px;
+  border: 1px solid var(--green); opacity: .55; pointer-events: none;
+}
+body.mil .panel::before { left: -1px; top: -1px; border-right: 0; border-bottom: 0; }
+body.mil .panel::after { right: -1px; bottom: -1px; border-left: 0; border-top: 0; }
+body.mil .panel-head {
+  color: var(--green); font-size: 11px; letter-spacing: .16em;
+  border-bottom: 1px solid var(--line);
+}
+
+/* 状态带：四个读数变成仪表板读数，数值用最亮的一档绿 */
+body.mil .sb-cap { color: var(--ink-3); letter-spacing: .14em; }
+body.mil .sb-state {
+  color: var(--green); border-color: var(--line-2); border-radius: 0;
+  letter-spacing: .1em;
+}
+body.mil .sb-cells .tel-cell { border-left: 1px solid var(--line); }
+body.mil .tel-k { color: var(--ink-3); letter-spacing: .12em; }
+body.mil .tel-v { color: var(--green); font-weight: 700; letter-spacing: .04em; }
+body.mil .sb-more { color: var(--ink-3); border-left: 1px solid var(--line); }
+body.mil .sb-more b { color: var(--ink-2); }
+body.mil .sb-cells .tel-cell.warn { border-left-color: var(--amber); }
+body.mil .sb-cells .tel-cell.warn .tel-v { color: var(--amber); }
+body.mil .sb-cells .tel-cell.bad { border-left-color: var(--red); }
+body.mil .sb-cells .tel-cell.bad .tel-v { color: var(--red); }
+
+/* 状态横幅：保留左边那道 4 px 旗标，底色换成近黑，只让旗标发色 */
+body.mil .banner {
+  background: #000; border: 1px solid var(--line);
+  border-left: 4px solid var(--ink-3); border-radius: 0;
+  color: var(--ink); font-size: 12.5px;
+}
+body.mil .banner.good { border-left-color: var(--green); background: #00130a; }
+body.mil .banner.warn { border-left-color: var(--amber); background: #141000; color: var(--amber-2); }
+body.mil .banner.bad { border-left-color: var(--red); background: #17000a; color: #ff8fb3; }
+body.mil .banner .dot { border-radius: 0; }
+
+/* 按钮：黑底绿框绿字，主按钮用琥珀实心（对应参考图的黄色警示块） */
+body.mil .btn, body.mil .sel {
+  background: #000;
+  border: 1px solid var(--line-2);
+  color: var(--ink-2);
+  border-radius: 0;
+  letter-spacing: .1em;
+}
+body.mil .btn:hover, body.mil .sel:hover {
+  border-color: var(--green); color: var(--green); background: #00130a;
+}
+body.mil .btn.on,
+body.mil .btn.primary {
+  background: var(--amber); border-color: var(--amber-2); color: #141000;
+}
+body.mil .btn.primary:hover { background: var(--amber-2); }
+body.mil .btn:disabled { opacity: .3; }
+
+/* 选中卡与进度条 */
+body.mil .sel-state {
+  background: #00130a; border-left-color: currentColor; color: var(--green);
+}
+body.mil .bar { background: #000; border-color: var(--line-2); border-radius: 0; }
+body.mil .ord u { background: #0a1d12; border-color: var(--line-2); }
+body.mil .ord u.on { background: var(--amber); border-color: var(--amber-2); }
+body.mil .instr-row .iv { background: #000; border: 1px solid var(--line); }
+body.mil #instr-cap { color: var(--ink-3); }
+
+/* 七步清单：勾选态用绿底黑字，像仪表上的"灯亮" */
+body.mil .task-steps li .tick { border-color: var(--line-2); }
+body.mil .task-steps li.done .tick { background: var(--green); border-color: var(--green); }
+body.mil .task-steps li.done .t-text { color: var(--ink-2); }
+
+/* 编队条：一格一个"飞机读数片"，绿框黑底 */
+body.mil .hud-row {
+  background: #000; border: 1px solid var(--line);
+  border-left: 2px solid var(--line-2); border-radius: 0;
+}
+body.mil .hud-row.on {
+  border-color: var(--amber); border-left-color: var(--amber); background: #141000;
+}
+body.mil .hud-row .hud-name { color: var(--ink-2); }
+body.mil .hud-row .hud-bar { background: #0a1d12; border-radius: 0; }
+
+/* 报警列表：品红边 + 黑底，字用亮品红 */
+body.mil .alarm-list li {
+  background: #14000a; border-left: 3px solid var(--red); color: #ff8fb3; border-radius: 0;
+}
+body.mil .alarm-list li.good {
+  background: #00130a; border-left-color: var(--green); color: var(--ink-2);
+}
+
+/* 日志：等宽 + 绿色键名列 */
+body.mil .log-row { color: var(--ink-2); }
+body.mil .log-row .lt { color: var(--ink-3); }
+body.mil .log-row .lk { color: var(--blue); }
+body.mil .log-row.good .lk { color: var(--green); }
+body.mil .log-row.warn .lk { color: var(--amber); }
+body.mil .log-row.alarm .lk { color: var(--red); }
+
+/* 雷达：示波管底改纯黑，边框一圈更亮的绿。
+   画布框外再包一圈「屏框」——四条 2 px 的暗绿边加四个角的短括线，
+   让圆盘看起来是嵌在一块面板里，而不是一张贴在黑底上的图。 */
+body.mil .radar canvas {
+  background: #000;
+  border: 1px solid #1a6b3a;
+  border-radius: 0;
+}
+body.mil .radar-screen {
+  position: relative;
+  padding: 3px;
+  border: 1px solid var(--line);
+  background: #000;
+}
+body.mil .radar-screen::before,
+body.mil .radar-screen::after {
+  content: ''; position: absolute; width: 7px; height: 7px;
+  border: 1px solid var(--green); opacity: .7; pointer-events: none;
+}
+body.mil .radar-screen::before { left: -1px; top: -1px; border-right: 0; border-bottom: 0; }
+body.mil .radar-screen::after { right: -1px; bottom: -1px; border-left: 0; border-top: 0; }
+body.mil .rh-name { color: var(--green); }
+body.mil .radar-head { border-bottom: 1px solid var(--line); }
+body.mil .rs-row { border-bottom: 1px solid var(--line); }
+body.mil .rs-sub { color: var(--green); border-bottom: 1px solid var(--line-2); }
+body.mil #radar-scope { color: var(--ink-3); }
+
+/* 画布外框：示波管的边，不是卡片边 */
+body.mil #scene-wrap { border: 1px solid var(--line-2); border-radius: 0; }
+body.mil #view-label {
+  color: var(--green); letter-spacing: .16em;
+  border: 1px solid var(--line-2); border-radius: 0; background: #000;
+  padding: 1px 6px;
+}
+body.mil #op-hint {
+  background: #000; border: 1px solid var(--line-2); border-radius: 0;
+  color: var(--ink-2);
+}
+body.mil #deck-strip { color: var(--ink-3); }
+body.mil .legend-swatch { border-radius: 0; }
+
+/* 弹窗/帮助/遮罩也跟着换，否则点到弹窗会突然回到原皮肤 */
+body.mil #overlay, body.mil #help, body.mil #phase-modal { background: rgba(0, 0, 0, .88); }
+body.mil #ov-card, body.mil .help-card, body.mil #pm-card {
+  background: var(--panel); border: 1px solid var(--line-2); border-radius: 0;
+}
+body.mil #ov-card h2, body.mil #pm-card h2 { color: var(--green); }
+body.mil .ov-stars { color: var(--amber); }
+body.mil #toast, body.mil #tip {
+  background: #000; border: 1px solid var(--line-2); border-radius: 0; color: var(--ink-2);
+}
+
 @media print {
   @page { size: A4 landscape; margin: 8mm; }
   body { background: #fff; color: #000; overflow: visible; }
-  #topbar, #left, #right, #log, #toast, #help { display: none !important; }
+  #topbar, #left, #right, #dock, #toast, #help { display: none !important; }
   #body { display: block; }
   #scene-wrap { height: 150mm; border: 1px solid #000; }
 }

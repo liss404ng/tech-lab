@@ -45,12 +45,33 @@ window.LEVEL7 = {
   rules: {
     elevatorTime: 14,
     launchTime: 4,
-    singleLaunch: true
+    singleLaunch: true,
+    /* 返航三件套：这一关考的是机型差异与弹射位快慢，回收不是必答题；
+     * 但放出去的飞机得叫得回来，否则它就一直飞在画面外。 */
+    approachTime: 14,
+    rolloutTime: 6,
+    wireResetTime: 8,
+    fuelBurn: 0.12
   },
 
   /* 不写 fuelTime / armTime / taxiSpeed：交给机型规格，
    * 三种机型才各自有各自的整备时间与滑行速度。 */
   fire: { x: 0, z: 0 },
+
+  landing: {
+    ax: 48, az: 85,
+    bx: 200, bz: 73,
+    halfWidth: 6.5
+  },
+
+  pattern: {
+    entry: { x: -26, z: 92 },
+    touchdown: { x: 70, z: 83 },
+    rolloutEnd: { x: 170, z: 75 },
+    holdX0: 20,
+    holdStep: 42,
+    holdZ: 104
+  },
 
   blast: {
     C1: { x0: 168, x1: 244, z0: 30, z1: 44 },
@@ -82,6 +103,7 @@ window.LEVEL7 = {
     { id: 'F', x: 40, z: 22, kind: 'fuel', label: '加油位' },
     { id: 'W', x: 80, z: 22, kind: 'arm', label: '挂弹位' },
     { id: 'E', x: 40, z: 80, kind: 'elevator', label: '升降机 1' },
+    { id: 'LZ', x: 170, z: 75, kind: 'landing', label: '着舰区' },
     { id: 'C1', x: 240, z: 36, kind: 'cat', cat: 1, label: '弹射位 1' },
     { id: 'C2', x: 240, z: 56, kind: 'cat', cat: 2, label: '弹射位 2' },
     { id: 'C3', x: 160, z: 76, kind: 'cat', cat: 3, label: '弹射位 3' }
@@ -93,7 +115,8 @@ window.LEVEL7 = {
     ['A0', 'B0'], ['A2', 'B2'], ['A4', 'B4'],
     ['A0', 'F'], ['A1', 'W'], ['B0', 'E'],
     ['A5', 'C1'], ['B5', 'C2'], ['B3', 'C3'],
-    ['P1', 'B1'], ['P2', 'B2'], ['P3', 'B2'], ['P4', 'B4'], ['P5', 'B4']
+    ['P1', 'B1'], ['P2', 'B2'], ['P3', 'B2'], ['P4', 'B4'], ['P5', 'B4'],
+    ['LZ', 'B3']
   ],
 
   /* 四架、三种机型。

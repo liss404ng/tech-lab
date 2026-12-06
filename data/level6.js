@@ -36,7 +36,28 @@ window.LEVEL6 = {
     armTime: 6,
     elevatorTime: 14,
     launchTime: 4,
-    taxiSpeed: 7
+    taxiSpeed: 7,
+    /* 返航三件套：损管关只考「挑哪两处火」，不考回收；
+     * 但放出去的飞机得叫得回来，否则它就永远飞在画面外。 */
+    approachTime: 14,
+    rolloutTime: 6,
+    wireResetTime: 8,
+    fuelBurn: 0.12
+  },
+
+  landing: {
+    ax: 48, az: 85,
+    bx: 200, bz: 73,
+    halfWidth: 6.5
+  },
+
+  pattern: {
+    entry: { x: -26, z: 92 },
+    touchdown: { x: 70, z: 83 },
+    rolloutEnd: { x: 170, z: 75 },
+    holdX0: 20,
+    holdStep: 42,
+    holdZ: 104
   },
 
   /* 损管：station 是待命的损管站，teams 是队伍数，speed 是到场速度 m/s，
@@ -102,6 +123,7 @@ window.LEVEL6 = {
     { id: 'F', x: 40, z: 22, kind: 'fuel', label: '加油位' },
     { id: 'W', x: 80, z: 22, kind: 'arm', label: '挂弹位' },
     { id: 'E', x: 40, z: 80, kind: 'elevator', label: '升降机 1' },
+    { id: 'LZ', x: 170, z: 75, kind: 'landing', label: '着舰区' },
     { id: 'DC', x: 18, z: 72, kind: 'dc', label: '损管站' },
 
     { id: 'C1', x: 240, z: 36, kind: 'cat', cat: 1, label: '弹射位 1' },
@@ -116,7 +138,7 @@ window.LEVEL6 = {
     ['A0', 'F'], ['A1', 'W'], ['B0', 'E'], ['B3', 'C3'],
     ['A5', 'C1'], ['B5', 'C2'],
     ['P1', 'B1'], ['P2', 'B2'], ['P3', 'B2'], ['P4', 'B4'], ['P5', 'B4'],
-    ['DC', 'B0']
+    ['DC', 'B0'], ['LZ', 'B3']
   ],
 
   aircraft: [

@@ -890,6 +890,30 @@ ck('第八关击落标签', $('tel-ready-k').textContent === '击落');
 ck('第八关视图标签', $('view-label').textContent.indexOf('空中警戒') >= 0);
 ck('空情关露出雷达', $('radar').hidden === false);
 ck('空情关日志仍在', $('log-list') !== null && $('log-list') !== undefined);
+/* 日志搬到画布上了：浮窗必须是 #scene-wrap 的子节点，
+   而且底栏在没有雷达时必须整条收掉，不然画布永远差 10 px 到窗口底边。 */
+ck('日志浮窗挂在画布里', (() => {
+  let n = $('log-float');
+  while (n && n.id !== 'scene-wrap') n = n.parentNode;
+  return !!n;
+})());
+ck('日志浮窗默认收起', $('log-float').classList.contains('collapsed') === true);
+/* 条数牌必须与列表里真实条数一致：底栏时代日志长了就滚，
+   没人知道「上面还有没有没看的」；浮窗只显示几行，这个数就是唯一的提示。 */
+ck('日志条数牌与条数一致',
+  Number($('log-count').textContent) === $('log-list').children.length);
+/* 收起态下唯一的可见内容就是「最后一条」，它必须每条都跟着换，
+   否则收起之后提示就停在第一条不动了。 */
+ck('收起态最后一条跟着换', $('log-last').textContent.indexOf('T+') === 0 &&
+  $('log-last').textContent.length > 6);
+/* 展开/收起按钮：类名跟着翻，文案在两者之间换 */
+ck('日志展开收起按钮', (() => {
+  $('log-toggle').fire('click', { preventDefault() {} });
+  const a = !$('log-float').classList.contains('collapsed') && $('log-toggle').textContent === '收起';
+  $('log-toggle').fire('click', { preventDefault() {} });
+  const b = $('log-float').classList.contains('collapsed') && $('log-toggle').textContent === '展开';
+  return a && b;
+})());
 ck('雷达不是 canvas 主画布', $('radar-cv') !== $('scene'));
 ck('雷达侧栏读到读数', $('radar-friend').textContent === '0' && $('radar-foe').textContent === '0');
 ck('雷达突防分母', $('radar-leak').textContent.indexOf('0 / 2') >= 0);
@@ -1235,9 +1259,13 @@ ck('切走后损管条隐藏', $('fire-bar').hidden === true);
 ck('切走后灯光条隐藏', $('light-bar').hidden === true);
 ck('切走后步骤还原', !!$('task-steps').querySelector('[data-step="fuel"]'));
 
-/* 换到非空情关：雷达必须收回，日志占满整条 */
+/* 换到非空情关：雷达不再收起——九关常驻，读的是「甲板外面有几架」 */
 APP.setLevel('c01');
-ck('非空情关收起雷达', $('radar').hidden === true);
+ck('非空情关也露雷达', $('radar').hidden === false);
+ck('非空情关雷达没有敌人', $('radar-foe').textContent === '—' &&
+  $('radar-leak').textContent === '—' && $('radar-threat').className === 'low');
+ck('非空情关雷达改口', $('radar-mode').textContent.indexOf('无空情') > 0);
+ck('非空情关雷达改名', $('radar-name').textContent === '甲板雷达');
 ck('非空情关四架', APP.G.world.aircraft.length === 4);
 
 /* 切回第一关 */
@@ -1247,8 +1275,93 @@ ck('第一关波次条隐藏', $('wave-bar').hidden === true);
 ck('第一关损管条隐藏', $('fire-bar').hidden === true);
 ck('第一关遥测标题', $('tel-title').textContent === '甲板遥测');
 ck('第一关已放飞标签', $('tel-launched-k').textContent === '已放飞');
-ck('第一关拦阻索行隐藏', $('tel-wire-row').hidden === true);
+/* 拦阻索行现在九关都显示：返航通用之后，任何一关都可能接一架回来，
+   接完拦阻索就被拉出去，那一行是「为什么接不了下一架」的唯一提示。
+   回收图例仍然只给回收/交替关。 */
+ck('第一关拦阻索行可见', $('tel-wire-row').hidden === false);
+ck('第一关回收图例仍隐藏', $('strip-recover').hidden === true);
 ck('第一关四架飞机', APP.G.world.aircraft.length === 4);
+
+/* ------------------------------------------------------------ 状态带 / 编队条 */
+/* 这两块是从右栏搬出来的，位置本身就是信息架构，所以连位置一起查：
+   状态带必须在甲板图之上（数字压在图上沿），编队条必须在甲板图之下（不遮甲板）。 */
+(() => {
+  const html = require('fs').readFileSync(path.join(root, 'index.html'), 'utf8');
+  const atStatus = html.indexOf('id="status-bar"');
+  const atScene = html.indexOf('id="scene-wrap"');
+  const atHud = html.indexOf('id="hud-air"');
+  const atStrip = html.indexOf('id="deck-strip"');
+  ck('状态带在甲板图之上', atStatus >= 0 && atScene > atStatus);
+  ck('编队条在甲板图之下', atHud > atScene && atStrip > atHud);
+  /* 遥测四格搬了位置但 id 没变——旧断言全部照旧跑，这一条守的是「别再搬回去」 */
+  ck('遥测仍在状态带内', !!$('status-bar').querySelector('#tel-launched') &&
+    !!$('status-bar').querySelector('#cell-time'));
+})();
+
+const hudRows = $('hud-air').children;
+ck('编队条一架一格', hudRows.length === APP.G.world.aircraft.length);
+/* 编队条用完整呼号：「游隼 01」而不是「隼 01」。
+   短呼号是给画布上挤空隙的小标签用的；编队条一格够宽，
+   写全才分得清「01」是哪一架——第一关数据里连 short 都没写，
+   退回到「把呼号按空格切开取最后一段」会只剩一个 01。 */
+ck('编队条首行呼号', hudRows.length > 0 && hudRows[0].children[0].textContent === '游隼 01');
+ck('编队条首行状态', hudRows.length > 0 && hudRows[0].children[1].textContent.length > 0);
+
+/* 点编队条一行 = 在甲板上点那架飞机。行是每次换关重建的，
+   所以这里必须用事件委托真点一次：直接给行挂监听会在重建后指向旧节点。 */
+{
+  const rows = $('hud-air').children;
+  const target = rows[2];
+  /* 监听挂在容器上（事件委托），迷你 DOM 不会冒泡，所以点在容器上传 target=行 */
+  $('hud-air').fire('click', { target, preventDefault() {} });
+  APP.sync();
+  ck('点编队条选中对应飞机', APP.G.sel && APP.G.sel.id === target.getAttribute('data-id'));
+  ck('编队条选中高亮', target.classList.contains('on'));
+  ck('选中卡跟着切换', $('sel-name').textContent === APP.G.sel.callsign);
+}
+
+/* 换关后编队条要按新关重建：第二关 6 架、第一关 4 架，行数必须跟着变，
+   否则会留着上一关的残行，点上去命中不到任何飞机。 */
+APP.setLevel('c02');
+ck('第二关编队条 6 行', $('hud-air').children.length === APP.G.world.aircraft.length &&
+  APP.G.world.aircraft.length === 6);
+APP.setLevel('c01');
+ck('切回后编队条 4 行', $('hud-air').children.length === 4);
+
+/* ------------------------------------------------------------ 返航按钮
+   返航是九关通用的：任何一架已经升空、这一关又有着舰几何的飞机，
+   都该有一个把它叫回来的按钮。这里在第一关（无 mode 的纯出动关）上走一遍：
+   选中→无按钮，升空→按钮出现，点下去→回到等待航线且提示改口。 */
+(() => {
+  APP.setLevel('c01');
+  const w = APP.G.world;
+  const ac = w.aircraft[0];
+  APP.select(ac);
+  APP.sync();
+  ck('返航按钮：甲板上不显示', $('act-recall').hidden === true);
+
+  /* 直接把它摆成刚弹射出去的样子，省掉整备滑行的三十秒 */
+  ac.state = 'airborne';
+  ac.launchedOnce = true;
+  ac.sorties = 1;
+  APP.sync();
+  ck('返航按钮：升空后出现', $('act-recall').hidden === false);
+  ck('返航按钮：提示指向返航', $('sel-hint').textContent.indexOf('返航') >= 0);
+
+  APP.G.el.act_recall.fire('click', { target: APP.G.el.act_recall });
+  ck('返航按钮：点完回到等待航线', ac.state === 'holding');
+  ck('返航按钮：回到等待航线后自己隐藏', $('act-recall').hidden === true);
+  ck('返航按钮：提示改为允许进场', $('sel-hint').textContent.indexOf('允许进场') >= 0);
+
+  /* 循环关不出现手动返航：那一关的归航是自动的 */
+  APP.setLevel('c09');
+  const ac9 = APP.G.world.aircraft.filter(a => a.state === 'airborne')[0];
+  if (ac9) {
+    APP.select(ac9);
+    APP.sync();
+    ck('返航按钮：循环关不出现', $('act-recall').hidden === true);
+  }
+})();
 
 /* ------------------------------------------------------------ 结果 */
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

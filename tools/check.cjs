@@ -27,7 +27,8 @@ const kernel = read('js/carrier.js');
 const level = read('data/level1.js');
 
 /* ------------------------------------------------------------ 五区与控**/
-['topbar', 'left', 'center', 'right', 'log',
+['topbar', 'left', 'center', 'right', 'dock',
+  'log-float', 'log-head', 'log-count', 'log-toggle', 'log-last',
   'btn-run', 'btn-reset', 'btn-help', 'sel-speed', 'hud-fps',
   'mission-clock', 'mission-no', 'mission-name',
   'scene', 'view-label', 'op-hint', 'deck-strip',
@@ -45,7 +46,7 @@ const level = read('data/level1.js');
   'help', 'btn-help-close',
   'light-bar', 'btn-optics', 'btn-deck-off', 'btn-deck-dim', 'btn-deck-full', 'light-state',
   'fire-bar', 'btn-fire-1', 'btn-fire-2', 'btn-fire-3', 'btn-fire-4', 'btn-fire-5', 'fire-state',
-  'act-intercept', 'radar', 'radar-cv', 'radar-mode', 'radar-sweep',
+  'act-intercept', 'radar', 'radar-cv', 'radar-mode', 'radar-sweep', 'radar-name',
   'radar-friend', 'radar-foe', 'radar-kill', 'radar-leak', 'radar-threat']
   .forEach(id => check('控件/区域 #' + id, html.indexOf('id="' + id + '"') >= 0));
 
@@ -84,6 +85,37 @@ check('无渐ffill', !/createLinearGradient/.test(appjs));
 /* 右栏必须显式声明列    只写 grid-template-rows 时隐式列按内容的 max-content 撑开1180 断点下右    列宽只有 300，三块面板却被撑3377?right ?overflow:hidden?   于是「弹射位 1」这些按钮被裁到窗口外——看得见面板、点不到按钮ť    这是布局级的回归，肉眼在 1366 下只是轻微切边，很容易漏，所以钉在自检里**/
 check('右栏显式列宽', /#right\s*\{[^}]*grid-template-columns\s*:\s*minmax\(0,\s*1fr\)/.test(css));
 check('右栏子项可压ѹ', /#left\s*>\s*\*,\s*#right\s*>\s*\*[^{]*\{\s*min-width\s*:\s*0/.test(css));
+
+/* 状态带与编队条的位置。遥测搬到画布上沿之后，这两块的位置本身就是信息架构：
+   状态带必须在甲板图之前（数字压在图上沿），编队条必须在甲板图之后（不遮甲板）。
+   顺序写错不会报错，只会让人以为「这两块怎么跑到别处去了」。 */
+const atStatus = html.indexOf('id="status-bar"');
+const atScene = html.indexOf('id="scene-wrap"');
+const atHud = html.indexOf('id="hud-air"');
+const atStrip = html.indexOf('id="deck-strip"');
+check('状态带存在', atStatus >= 0);
+check('状态带在甲板图之上', atStatus >= 0 && atScene > atStatus);
+check('编队条存在', atHud >= 0);
+check('编队条在甲板图之下', atHud > atScene && atStrip > atHud);
+
+/* 同一份 id 在文档里出现两次是整个界面最阴的 bug：getElementById 只认第一个，
+   第二份永远不更新，看起来像「这一格卡死了」。改结构时最容易复制粘贴带出双份。 */
+const dupIds = (() => {
+  const seen = {}, dup = [];
+  const re = /\sid="([A-Za-z0-9_-]+)"/g;
+  let m;
+  while ((m = re.exec(html))) {
+    if (seen[m[1]]) { if (dup.indexOf(m[1]) < 0) dup.push(m[1]); }
+    else seen[m[1]] = 1;
+  }
+  return dup;
+})();
+check('id 不重复', dupIds.length === 0, dupIds.join(','));
+
+/* #sel-ops 只有 id、没有 class。按 class 写选择器不会报错，
+   规则只是静默失效，然后按钮区被当成普通块参与 flex 拉伸、
+   选中卡和按钮之间空出一大块死区——查了半天才知道是选择器打空。 */
+check('选中操作区不被拉伸', /#panel-select\s+#sel-ops\s*\{[^}]*flex\s*:\s*0\s+0\s+auto/.test(css));
 
 /* ------------------------------------------------------------ 关卡数据 */
 global.window = global;
@@ -1870,21 +1902,33 @@ check('升空机不进甲板占ռ', (() => {
     w.nodeFree('C1', null) === true;
 })());
 
-/* ---- 界面：雷达屏 ---- */
-check('底部拆成雷达 + 日志', /id="radar"/.test(html) && /class="log-wrap"/.test(html) &&
-  html.indexOf('id="radar"') < html.indexOf('class="log-wrap"'));
+/* 日志浮窗在画布里，雷达在底栏：日志先出现（它在 #scene-wrap 里）。 */
+check('雷达与日志各自独立', /id="radar"/.test(html) && /class="log-wrap"/.test(html) &&
+  html.indexOf('class="log-wrap"') < html.indexOf('id="radar"'));
 check('雷达ccanvas', /id="radar-cv"/.test(html) && /<canvas id="radar-cv"/.test(html));
 check('雷达默认隐藏', /id="radar"[^>]*hidden/.test(html));
-check('空情关才露雷', /el\.radar\.hidden\s*=\s*!air/.test(appjs));
-/* 日志不能因为雷达被牺牲：复盘是教学环**/
+/* 雷达九关常驻：空情关看敌人，其余关看「甲板外面还有几架、在哪个方位」。
+   断言的是 app.js 里那两处赋值都写死 false（setLevel 与 resetWorld 各一处），
+   而不是按 air 分支——那正是改造之前的行为。 */
+check('雷达九关常驻', (appjs.match(/el\.radar\.hidden\s*=\s*false/g) || []).length === 2 &&
+  !/el\.radar\.hidden\s*=\s*!air/.test(appjs));
+/* 日志不能因为雷达被牺牲：复盘是教学环节，它现在浮在画布上，仍然在。 */
 check('雷达与日志并', /\.log-wrap\s*\{[^}]*flex\s*:\s*1 1 auto/.test(css) &&
   !/\.log-wrap\[hidden\]\s*\{\s*display\s*:\s*none[^}]*\}\s*\.log-list\s*\{\s*display\s*:\s*none/.test(css));
+/* 日志必须浮在画布里面：搬到右栏会挤掉选中卡，搬回底栏就把让出来的高度又吃掉了。 */
+check('日志浮在画布里', /id="scene-wrap"[\s\S]{0,4000}?id="log-float"/.test(html) &&
+  /\.log-float\s*\{[^}]*position\s*:\s*absolute/.test(css));
+/* 底栏在没有雷达时必须整条消失，否则画布永远差最后 10 px 到窗口底边 */
+check('无雷达时底栏收起', /#dock:not\(:has\(\.radar:not\(\[hidden\]\)\)\)\s*\{\s*display\s*:\s*none/.test(css));
 /* 圆的偏心比小一点更能毁掉「这是雷达」的直觉 */
 check('雷达画布保持正方', /\.radar canvas\s*\{[^}]*aspect-ratio\s*:\s*1\s*\/\s*1/.test(css));
 /* 1180 档底栏只ֻ1168 px，读数竖排六行会被裁掉：改成 .rs-grid 两列 */
 check('窄档读数两列', /@media \(max-width: 1180px\)[\s\S]*?\.rs-grid\s*\{[^}]*grid-template-columns\s*:\s*1fr 1fr/.test(css));
 /* 空情关底栏要比别关高004 px 塞不下「雷++ 六项读数 + 航迹列表」    但也不能一路抬高——底栏每ÿ220 px，右栏的操作按钮就少 20 px?   192 是「圆盘画得清」与「右栏不滚动」都还成立的折中**/
-check('空情关抬底栏', /#log:has\(\.radar:not\(\[hidden\]\)\)\s*\{[^}]*flex\s*:\s*0 0 192px/.test(css));
+/* 空情关底栏要比别关高 160 px 才塞得下「雷达画布 + 六项读数 + 航迹列表」，
+   但也不能一路抬高——底栏每多 20 px，右栏的操作按钮就少 20 px。
+   264 是「圆盘半径 96、方位数排得开」与「右栏不滚动」都还成立的折中。 */
+check('空情关抬底栏', /#dock:has\(\.radar:not\(\[hidden\]\)\)\s*\{[^}]*flex\s*:\s*0 0 296px/.test(css));
 check('雷达量程写在关卡', /rangeKm\s*:\s*48/.test(l8) && /function radarRangeKm/.test(appjs));
 check('雷达方位读数', /'000'|\(az < 100/.test(appjs) && /radarPt\(g, az, 1\.17\)/.test(appjs));
 /* 航迹余晖只能靠「记录历史点」实现，不能靠时间偏移——上一关的教训 */
@@ -2297,6 +2341,54 @@ check('C10 第二局顶层恢复', wC10b.level.mode === 'launch' && wC10b.level.
 check('C10 第二局派生态干净', wC10b.fires.length === 0 && wC10b.teams.length === 0 &&
   wC10b.air === null && wC10b.waves.length === 0);
 check('C10 第二局飞机初始状״', wC10b.aircraft.every(a => a.launchedOnce === false && a.sorties === undefined));
+
+/* ---------------------------------------------------------------- 返航
+ * 「放出去就不回来了」这个缺口：前七关的飞机弹射之后飞出画面，
+ * 除了 C08 的拦截和 C09 的循环，中间没有任何能对它下指令的时机。
+ * 返航把这一段补上：airborne → holding，之后照常排进场。 */
+check('九关都有着舰几何', ['LEVEL1', 'LEVEL5', 'LEVEL6', 'LEVEL7', 'LEVEL8'].every(k => {
+  const L = global[k];
+  return L && L.landing && L.landing.halfWidth > 0 && L.pattern &&
+    L.pattern.entry && L.pattern.touchdown &&
+    L.nodes.some(n => n.id === 'LZ' && n.kind === 'landing') &&
+    L.lanes.some(l => l[0] === 'LZ' || l[1] === 'LZ');
+}));
+check('有着舰几何就带拦阻索时长', ['LEVEL1', 'LEVEL5', 'LEVEL6', 'LEVEL7', 'LEVEL8'].every(k =>
+  global[k].rules.wireResetTime > 0 && global[k].rules.approachTime > 0 &&
+  global[k].rules.rolloutTime > 0));
+
+const wR = new K.World(global.LEVEL1);
+check('返航：非回收关也认得着舰几何', wR.canApproach(wR.aircraft[0]).ok === false &&
+  !/不是回收任务/.test(wR.canApproach(wR.aircraft[0]).msg));
+check('返航：甲板上的飞机不能返航', (() => {
+  const r = wR.recall(wR.aircraft[0]);
+  return r.ok === false && /不在空中/.test(r.msg);
+})());
+check('返航：升空后可召回', (() => {
+  const ac = wR.aircraft[0];
+  ac.state = 'airborne';
+  ac.sector = 1;
+  const r = wR.recall(ac);
+  return r.ok === true && ac.state === 'holding' && ac.holdSlot >= 0 &&
+    ac.sectorTo === null && ac.airTimer === 0;
+})());
+check('返航：日志留痕', wR.events.some(e => /返航指令/.test(e.msg)));
+check('返航：已在流程里不重复召回', (() => {
+  const ac = wR.aircraft[0];
+  const r = wR.recall(ac);
+  return r.ok === false && /返航流程里/.test(r.msg);
+})());
+check('返航后能进场', wR.canApproach(wR.aircraft[0]).ok === true);
+check('返航落点落在着舰区', (() => {
+  const w = new K.World(global.LEVEL1);
+  const ac = w.aircraft[0];
+  ac.state = 'airborne';
+  w.recall(ac);
+  w.approach(ac);
+  let g = 0;
+  while (ac.state !== 'landed' && g++ < 30 * 120) w.step(1 / 30);
+  return ac.state === 'landed' && ac.node === 'LZ' && w.recovered === 1;
+})());
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 if (fail) {
