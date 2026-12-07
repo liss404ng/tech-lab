@@ -166,6 +166,7 @@
     'scene', 'scene-wrap', 'view-label', 'op-hint', 'panel-task', 'brief-no', 'task-title',
     'task-subtitle', 'brief-diff', 'brief-min', 'brief-deck', 'brief-desc', 'task-steps',
     'task-goal-hint', 'task-teach', 'task-quiz', 'btn-answer', 'task-answer', 'runs-count',
+    'brief-tag', 'brief-col-quiz',
     'runs-list', 'runs-empty', 'btn-runs-clear', 'tel-launched', 'tel-ready', 'tel-deck',
     'tel-time', 'tel-incidents', 'tel-servicing', 'deck-state', 'instr-bars', 'instr-cap',
     'sel-tag', 'sel-empty', 'sel-card', 'sel-ops', 'sel-name', 'sel-type', 'sel-state', 'sel-fuel-bar',
@@ -858,6 +859,9 @@
     el.brief_desc.textContent = G.level.brief.desc;
     el.task_teach.textContent = G.level.brief.teach;
     el.task_quiz.textContent = quizOf().q;
+    el.brief_tag.textContent = G.level.no;
+    /* C05/C07/C08 没有「想一想」，空标题留在底栏里只是噪音 */
+    el.brief_col_quiz.hidden = !quizOf().q;
     el.task_answer.hidden = true;
     el.task_answer.textContent = '';
     el.overlay.hidden = true;
@@ -940,7 +944,7 @@
   }
 
   function buildSteps() {
-    var el = G.el, list = el.task_steps, i, s, li, tick, body, sub;
+    var el = G.el, list = el.task_steps, i, s, li, tick, body, main, sub;
     list.innerHTML = '';
     for (i = 0; i < G.level.steps.length; i++) {
       s = G.level.steps[i];
@@ -950,10 +954,16 @@
       tick.className = 'tick';
       body = document.createElement('div');
       body.className = 't-text';
-      body.textContent = s.text;
+      /* 正文与注脚分成两个 span：完成态的删除线只该划掉正文。
+         直接挂在 .t-text 上会把行内的注脚一起划穿——text-decoration 会
+         传给后代且子元素无法取消，于是那一行看着像两段字叠在一起。 */
+      main = document.createElement('span');
+      main.className = 't-main';
+      main.textContent = s.text;
       sub = document.createElement('span');
       sub.className = 't-sub';
       sub.textContent = s.sub || '';
+      body.appendChild(main);
       body.appendChild(sub);
       li.appendChild(tick);
       li.appendChild(body);
@@ -1207,6 +1217,8 @@
     el.brief_desc.textContent = level.brief.desc;
     el.task_teach.textContent = level.brief.teach;
     el.task_quiz.textContent = level.quiz ? level.quiz.q : '';
+    el.brief_tag.textContent = level.no;
+    if (el.brief_col_quiz) el.brief_col_quiz.hidden = !(level.quiz && level.quiz.q);
     el.task_answer.hidden = true;
     el.task_answer.textContent = '';
 
@@ -1341,7 +1353,10 @@
     el.tel_time.textContent = fmtTime(Math.max(0, snap.limit - snap.t));
     el.tel_incidents.textContent = String(snap.incidents);
     el.tel_servicing.textContent = String(snap.servicing);
-    if (recover) {
+    /* 拦阻索一行的可见性早就按「有着舰几何」算了（:1231），
+     * 文案却只在回收关更新——出动关接完一架，那一行还挂着进关时的
+     * 「就绪」，等于告诉学生索是好的，其实它刚被拉出去。 */
+    if (hasGear()) {
       var wireTxt = snap.wireTimer > 0
       ? '重设 ' + Math.ceil(snap.wireTimer) + 's'
       : (snap.wireReady ? '就绪' : '待重设');
@@ -2085,8 +2100,11 @@
       el.act_fold.textContent = ac.folded ? '展开机翼' : '折起机翼';
       setDisabled(el.act_fold, busy);
     }
+    /* 「这架在空中」的口径：进场、复飞、重设拦阻索三个按钮都看它。
+     * 提到分支外面算，是因为下面 notRec 那支也要用——原来写在 mixed 里，
+     * 分支外的引用拿到的永远是 undefined。 */
+    var airSel = ac.state === 'holding' || ac.state === 'approach' || ac.state === 'rollout';
     if (mixed) {
-      var airSel = ac.state === 'holding' || ac.state === 'approach' || ac.state === 'rollout';
       setHidden(el.act_approach, !airSel);
       setHidden(el.act_waveoff, ac.state !== 'holding');
       setHidden(el.act_wire, false);
@@ -2106,6 +2124,24 @@
       setDisabled(el.act_wire, G.world.wireReady || G.world.wireTimer > 0);
       ['act_fuel', 'act_arm', 'act_cat1', 'act_cat2', 'act_cat3', 'act_launch', 'act_elev'].forEach(function (k) {
         setHidden(el[k], true);
+      });
+    } else if (hasGear()) {
+      /* 出动关里叫回来的飞机。返航是九关通用的，C01/C06/C05/C07/C08 这些
+       * 关卡的模式不是 recover/mixed，原先整段落进下面的 else，把进场、
+       * 复飞、重设拦阻索一起藏了——飞机停在等待航线上，界面上没有任何
+       * 一个按钮能让它下来。
+       * 这里按「这一关有没有着舰几何」来分，而不是按 mode：
+       * - 进场 / 复飞只在它还在空中时有意义；
+       * - 拦阻索按钮一直留着，刚落地那阵索还没复位，甲板上的飞机
+       *   也得能把它修好再接下一架（和回收关同一个理由）。 */
+      setHidden(el.act_approach, !airSel);
+      setHidden(el.act_waveoff, ac.state !== 'holding');
+      setHidden(el.act_wire, false);
+      setDisabled(el.act_approach, ac.state !== 'holding');
+      setDisabled(el.act_waveoff, ac.state !== 'holding');
+      setDisabled(el.act_wire, G.world.wireReady || G.world.wireTimer > 0);
+      ['act_fuel', 'act_arm', 'act_cat1', 'act_cat2', 'act_cat3', 'act_launch', 'act_elev'].forEach(function (k) {
+        setHidden(el[k], airSel);
       });
     } else {
       setHidden(el.act_approach, true);
@@ -3260,10 +3296,11 @@
     if (el.radar_rate) el.radar_rate.textContent = RAD_SWEEP + ' s/圈';
     if (el.radar_scope) {
       /* 量程直接报公里：简报里说的是「20 秒内推一环」，
-      环与公里的对应关系只能靠这一行给出。 */
+      环与公里的对应关系只能靠这一行给出。
+      前缀「量程」已经由旁边的 .rs-k 标签给出，这里只留数值。 */
       var ar0 = (G.level && G.level.air) || {};
       var per = Math.round(radarRangeKm() / ((ar0.rings || 3) + 1));
-      el.radar_scope.textContent = '量程 ' + radarRangeKm() + ' km · 每环 ' + per + ' km';
+      el.radar_scope.textContent = radarRangeKm() + ' km · 每环 ' + per + ' km';
     }
     var th = el.radar_threat;
     if (th) {

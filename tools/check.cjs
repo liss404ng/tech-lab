@@ -2356,6 +2356,26 @@ check('九关都有着舰几何', ['LEVEL1', 'LEVEL5', 'LEVEL6', 'LEVEL7', 'LEVE
 check('有着舰几何就带拦阻索时长', ['LEVEL1', 'LEVEL5', 'LEVEL6', 'LEVEL7', 'LEVEL8'].every(k =>
   global[k].rules.wireResetTime > 0 && global[k].rules.approachTime > 0 &&
   global[k].rules.rolloutTime > 0));
+/* 九关通用还不够：C10 是五幕剧本，幕里的 rules 是浅合并，
+ * 顶层缺了这三个常量，没写 rules 的幕就继承不到——飞机接得住
+ * 「进场」命令，ac.timer 却是 undefined，减法出 NaN，永远不下落。
+ * 所以要求「每一关的顶层」都必须自带，不看幕。 */
+check('十关顶层都自带返航三件套', Array.from({ length: 10 }, (_, i) => 'LEVEL' + (i + 1)).every(k => {
+  const L = global[k];
+  return L && L.rules && L.rules.approachTime > 0 &&
+    L.rules.rolloutTime > 0 && L.rules.wireResetTime > 0;
+}));
+/* 再验一遍「幕没写 rules 时真的继承到」，直接问内核而不是看数据 */
+check('C10 每一幕都拿得到进近耗时', (() => {
+  const w = new K.World(global.LEVEL10);
+  const out = [];
+  for (let i = 0; i < w.phases.length; i++) {
+    w.enterPhase(i);
+    out.push(w.level.rules.approachTime > 0 && w.level.rules.rolloutTime > 0 &&
+      w.level.rules.wireResetTime > 0);
+  }
+  return out.every(Boolean);
+})());
 
 const wR = new K.World(global.LEVEL1);
 check('返航：非回收关也认得着舰几何', wR.canApproach(wR.aircraft[0]).ok === false &&

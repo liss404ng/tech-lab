@@ -1353,6 +1353,47 @@ ck('切回后编队条 4 行', $('hud-air').children.length === 4);
   ck('返航按钮：回到等待航线后自己隐藏', $('act-recall').hidden === true);
   ck('返航按钮：提示改为允许进场', $('sel-hint').textContent.indexOf('允许进场') >= 0);
 
+  /* ---- 叫回来之后必须接得下来 --------------------------------
+   * 这一步是那个 bug 的回归点：返航按钮用的是「这一关有没有着舰几何」
+   * 的判断，进场按钮原先却按 mode === 'recover'/'mixed' 来算。
+   * C01 没有 mode，飞机停在等待航线上，进场按钮是 hidden 的，
+   * 按文案提示去点它，什么都不会发生。 */
+  ck('返航后：进场按钮可见', $('act-approach').hidden === false);
+  ck('返航后：进场按钮可用', $('act-approach').getAttribute('disabled') === null);
+  ck('返航后：复飞按钮可见', $('act-waveoff').hidden === false);
+  ck('返航后：拦阻索按钮可见', $('act-wire').hidden === false);
+  /* 甲板那一套该收起来——它已经在空中了 */
+  ck('返航后：放飞按钮收起', $('act-launch').hidden === true);
+  ck('返航后：加油按钮收起', $('act-fuel').hidden === true);
+
+  /* 真接一次：清空着舰带，点进场，跑到落地 */
+  ac.node = 'HOLD';
+  w.byId.LZ.occ = null;
+  APP.sync();
+  ck('返航后：着舰带可用', w.canApproach(ac).ok === true,
+    JSON.stringify(w.canApproach(ac)));
+  $('act-approach').fire('click');
+  ck('返航后：进场获准', ac.state === 'approach');
+  /* 一直跑到落地为止，别再往前推——拦阻索 8 秒就重设好了，
+   * 多跑几秒会把「刚接完、索还没复位」这个瞬间冲掉。 */
+  for (let i = 0; i < 900 && ac.state !== 'landed'; i++) w.step(0.05);
+  APP.sync();
+  ck('返航后：拦阻成功落地', ac.state === 'landed');
+  ck('返航后：已回收计数 +1', w.recovered >= 1);
+  ck('返航后：拦阻索需重设', $('act-wire').hidden === false &&
+    $('act-wire').getAttribute('disabled') === null);
+
+  /* 波次关同样要能接回来（C05 的 mode 是 wave，不是 recover） */
+  APP.setLevel('c05');
+  const wc = APP.G.world;
+  const ac5 = wc.aircraft[0];
+  ac5.state = 'airborne';
+  ac5.launchedOnce = true;
+  wc.recall(ac5);
+  APP.select(ac5);
+  APP.sync();
+  ck('波次关：返航后进场按钮可见', $('act-approach').hidden === false);
+
   /* 循环关不出现手动返航：那一关的归航是自动的 */
   APP.setLevel('c09');
   const ac9 = APP.G.world.aircraft.filter(a => a.state === 'airborne')[0];

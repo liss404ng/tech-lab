@@ -56,7 +56,6 @@
           <span>时限 <b id="brief-min">6 分钟</b></span>
           <span>甲板 <b id="brief-deck">CV-08</b></span>
         </div>
-        <p id="brief-desc" class="brief-desc">拂晓前，四架 FA-08「游隼」需要完成加油、挂弹并弹射升空。甲板空间有限，弹射器尾流会吹翻后方的飞机。</p>
         <!-- 目标写在简报正下方，不放在启动程序之后。
              七步程序 + 出动进度条把左栏撑得比窗口高，目标那一行会正好落在折线以下：
              1366 下只看得见上半句，C08 的两行版本连「已放 2 / 3」都读不到。
@@ -65,33 +64,17 @@
 
         <div class="panel-sub">启动程序</div>
         <ol id="task-steps" class="task-steps"></ol>
-
-        <div class="panel-sub">本关要点</div>
-        <p id="task-teach" class="teach">先加油再挂弹，或反过来都行；整备完成后才能弹射。弹射器后方是喷流危险区，放飞前必须清空。</p>
-
-        <div class="panel-sub">想一想</div>
-        <p id="task-quiz" class="quiz">C2 弹射前，为什么要把停在 P4 的飞机挪开？</p>
-        <button id="btn-answer" class="btn small" type="button">看答案</button>
-        <p id="task-answer" class="answer" hidden></p>
       </section>
 
-      <!-- 报警挪到左栏：1366×800 下右栏总共只有 405 px，
-           遥测 180 + 选中卡 125 + 报警 80，选中卡的信息区被压到 40 px，
-           燃油和挂弹条要滚动才看得见、操作按钮排到折叠线以外点不到。
-           报警条目在底部日志里逐条都有，它只要回答「现在有几条、什么性质」，
-           所以放进本来就会滚的左栏，把右栏整块让给遥测和选中卡。 -->
-      <section class="panel" id="panel-alarm">
-        <div class="panel-head"><span>报警</span><span id="alarm-count">0</span></div>
-        <ul id="alarm-list" class="alarm-list"></ul>
-        <p id="alarm-empty" class="empty">无报警</p>
-      </section>
+      <!-- 简报正文 / 本关要点 / 想一想 已经搬到 #dock 里（见文件末尾）。
+           左栏只留「一直要看」的四样：标题、指标、目标、程序。
+           C09 的正文 166 字加上要点 72 字，靠缩字号压不进 506 px，只能搬家。
+           节点 id 一个没改，resetWorld / applyPhaseUI 照旧按 id 写入，JS 不用动。 -->
 
-      <section class="panel" id="panel-runs">
-        <div class="panel-head"><span>出动记录</span><span id="runs-count">0</span></div>
-        <div id="runs-list" class="runs-list"></div>
-        <p id="runs-empty" class="empty">完成一次任务后，这里会记录用时、星级和事故数。</p>
-        <button id="btn-runs-clear" class="btn small" type="button">清空记录</button>
-      </section>
+      <!-- 报警已经搬到底栏最右（见文件末尾 #dock-side）。
+           左栏至此只剩「任务简报」一块：1366×800 下左栏只有 506 px 高，
+           简报本身的标题 + 指标 + 目标 + 七步程序就要 371~536 px，
+           再多挂任何一块都得滚动。 -->
     </aside>
 
     <main id="center">
@@ -259,7 +242,6 @@
              它决定「换方向」是 9 秒还是 4 秒，也就是这一关的题眼本身，
              所以放在表头而不是塞进右边的读数格（那里没有空位了）。 -->
         <span id="radar-relay" class="rh-relay">无中继</span>
-        <span id="radar-scope">量程 48 km</span>
       </div>
       <div class="radar-body">
         <div class="radar-screen">
@@ -273,6 +255,11 @@
             <div class="rs-row"><span class="rs-k">突防</span><b id="radar-leak">0 / 2</b></div>
             <div class="rs-row"><span class="rs-k">威胁</span><b id="radar-threat">低</b></div>
             <div class="rs-row"><span class="rs-k">扫描</span><b id="radar-rate">1.5 s/圈</b></div>
+            <!-- 量程原先挂在表头。表头一行只有 382 px，名称 + 扇区 + PPI +
+                 中继之后只剩二十来像素，这段 137 px 一定折到第二行，
+                 圆盘于是矮 17 px。挪进读数格反而更顺：它本来就是个读数，
+                 而且和「扫描」一样是按关变化的常量，不是表头标签。 -->
+            <div class="rs-row rs-scope"><span class="rs-k">量程</span><b id="radar-scope">48 km · 每环 12 km</b></div>
           </div>
           <div class="rs-sub">航迹</div>
           <div class="rs-tracks" id="radar-tracks"></div>
@@ -280,6 +267,59 @@
         </div>
       </div>
     </div>
+
+    <!-- 简报正文搬到底栏右侧：左栏在 1366×800 下只有 506 px 高，
+         正文 + 要点 + 想一想 三段散文最长要 296 字（C08/C09），
+         怎么缩字号都得溢出，而底栏右侧那 800 px 一直空着。
+         放在雷达右边，读取顺序也顺：左边是甲板/雷达的「现在」，
+         右边是本关文字口径的「为什么」。
+         节点 id 全部保留，resetWorld / applyPhaseUI 照旧按 id 写入。 -->
+    <section class="panel" id="panel-brief">
+      <div class="panel-head"><span>本关简报</span><span id="brief-tag">C01</span></div>
+      <div class="brief-cols">
+        <!-- 三栏并排，不竖着摞：底栏只有 208 px，竖摞在 C08/C09 这种长文案上
+             必然要滚动，并排之后每栏各自折行，最长的一栏也压得进一屏。 -->
+        <div class="brief-col" id="brief-col-desc">
+          <div class="panel-sub">任务背景</div>
+          <p id="brief-desc" class="brief-desc">拂晓前，四架 FA-08「游隼」需要完成加油、挂弹并弹射升空。甲板空间有限，弹射器尾流会吹翻后方的飞机。</p>
+        </div>
+        <div class="brief-col">
+          <div class="panel-sub">本关要点</div>
+          <p id="task-teach" class="teach">先加油再挂弹，或反过来都行；整备完成后才能弹射。弹射器后方是喷流危险区，放飞前必须清空。</p>
+        </div>
+        <div class="brief-col" id="brief-col-quiz">
+          <div class="panel-sub">想一想</div>
+          <p id="task-quiz" class="quiz">C2 弹射前，为什么要把停在 P4 的飞机挪开？</p>
+          <button id="btn-answer" class="btn small" type="button">看答案</button>
+          <p id="task-answer" class="answer" hidden></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 底栏最右：报警在上、出动记录在下。
+         这两块原先都在左栏（报警是为了把右栏让给遥测和选中卡，
+         出动记录是事后清单、开局永远是空的），一共占掉 180 px。
+         左栏在 1366×800 下只有 506 px，简报自己就要 371~536 px，
+         所以它们必须离开左栏，否则 C08 这种长关卡整列都要滚。
+         挑底栏最右而不是右栏，是因为这里还有 400 px 横向余量，
+         而右栏是纵向预算最紧的地方；纵向也刚好：两块各自 auto，
+         报警列表与记录列表在极长时会自己滚，不会把底栏顶高。 -->
+    <aside id="dock-side">
+      <!-- 报警只要回答「现在有几条、什么性质」——条目的全文在事件日志里逐条都有 -->
+      <section class="panel" id="panel-alarm">
+        <div class="panel-head"><span>报警</span><span id="alarm-count">0</span></div>
+        <ul id="alarm-list" class="alarm-list"></ul>
+        <p id="alarm-empty" class="empty">无报警</p>
+      </section>
+
+      <!-- 出动记录：事后清单，一局打完才会有人往这边看 -->
+      <section class="panel" id="panel-runs">
+        <div class="panel-head"><span>出动记录</span><span id="runs-count">0</span></div>
+        <div id="runs-list" class="runs-list"></div>
+        <p id="runs-empty" class="empty">完成一次任务后，这里会记录用时、星级和事故数。</p>
+        <button id="btn-runs-clear" class="btn small" type="button">清空记录</button>
+      </section>
+    </aside>
   </footer>
 </div>
 

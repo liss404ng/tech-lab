@@ -144,7 +144,8 @@ a.btn:hover { border-color: var(--amber); color: var(--ink); background: var(--p
 }
 
 /* 右栏只留两块：遥测 / 选中飞机。
-   报警已经挪到左栏——1366×800 下右栏总共就 405 px，遥测占 180、报警占 80，
+   报警原先在这里，后来挪去左栏，现在落到 #dock 最右的 #dock-side。
+   理由始终是同一个：1366×800 下右栏总共就 405 px，遥测占 180、报警占 80，
    选中卡被压到 125 px，信息区只剩 40 px（燃油和挂弹条要滚动才看得见），
    12 个操作按钮直接排到折叠线以外，点不到。腾出报警这一块之后，
    选中卡能拿到 200 px 上下，信息区和按钮一次全露出来。 */
@@ -236,9 +237,9 @@ h1 { font-size: 24px; margin: 3px 0 3px; letter-spacing: .01em; color: var(--ink
 
 .task-steps { list-style: none; padding: 0; margin: 0; }
 .task-steps li {
-  display: flex; gap: 9px; align-items: flex-start;
-  padding: 6px 0; border-bottom: 1px dashed #263640;
-  color: var(--ink-2); font-size: 13.5px; line-height: 1.4;
+  display: flex; gap: 7px; align-items: flex-start;
+  padding: 3px 0; border-bottom: 1px dashed #263640;
+  color: var(--ink-2); font-size: 12.5px; line-height: 1.4;
 }
 .task-steps li:last-child { border-bottom: 0; }
 .task-steps .tick {
@@ -250,8 +251,17 @@ h1 { font-size: 24px; margin: 3px 0 3px; letter-spacing: .01em; color: var(--ink
 .task-steps li.done .tick {
   border-color: var(--green); color: #101a12; background: var(--green); font-weight: 700;
 }
-.task-steps li.done .t-text { color: var(--ink-3); text-decoration: line-through; }
-.task-steps .t-sub { display: block; font-family: var(--mono); font-size: 11px; color: var(--ink-3); margin-top: 2px; }
+/* 删除线只挂在正文 span 上，不挂 .t-text：text-decoration 会传给后代，
+   注脚又是行内元素、没法单独取消，整行就会被划穿——看着像两段字叠着。 */
+.task-steps li.done .t-text { color: var(--ink-3); }
+.task-steps li.done .t-main { text-decoration: line-through; }
+/* 注脚走行内，不另起一行：每条步骤少一行，六到七步就是 120-140 px。
+   长注脚会自己折行，折了仍比原来「正文一行 + 注脚一行」省。 */
+.task-steps .t-sub {
+  display: inline; margin-left: 7px;
+  font-family: var(--mono); font-size: 10.5px; line-height: 1.35;
+  color: var(--ink-3); white-space: normal;
+}
 .goal-hint {
   margin: 9px 0 0; padding: 7px 9px;
   border-left: 3px solid var(--amber);
@@ -264,6 +274,89 @@ h1 { font-size: 24px; margin: 3px 0 3px; letter-spacing: .01em; color: var(--ink
   border: 1px solid var(--line); border-left: 3px solid var(--green);
   color: var(--green); font-size: 12.5px; line-height: 1.55;
 }
+
+/* ---------- 底栏右半边：本关简报 ----------
+   简报正文从 1366×800 下的 506 px 高的左栏里搬出来。
+   搬家的理由是左栏那三段散文的峰值：C09 正文 166 字 + 要点 72 字，
+   加上「想一想」和答案，光文字就 340 px，再怎么缩字号都压不进去。
+   底栏右侧本来就空着 800 px，把它接上，左栏就能做到整列不滚。 */
+#panel-brief {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex; flex-direction: column; gap: 0;
+  padding: 4px 10px 5px;
+  overflow: hidden;
+}
+#panel-brief .panel-head { padding-bottom: 3px; margin-bottom: 4px; }
+#panel-brief .brief-desc {
+  flex: 0 1 auto; min-height: 0; overflow: hidden;
+  margin: 0; font-size: 11.5px; line-height: 1.42; color: var(--ink-2);
+}
+/* 三栏并排，列宽按实测的最长文案分配：任务背景最长（C08 有 7 句），
+   「想一想」因为有「看答案」按钮 + 答案展开，必须给得比要点更宽。 */
+.brief-cols {
+  flex: 1 1 auto; min-height: 0;
+  display: grid; grid-template-columns: 1fr 0.88fr 1.35fr; gap: 0 14px;
+  align-items: stretch;
+}
+/* 每栏做成竖向 flex：标题钉住，正文吃余高，
+   答案展开时只挤自己这一栏，不会把整条底栏顶高。 */
+.brief-col {
+  display: flex; flex-direction: column;
+  min-width: 0; min-height: 0; overflow: hidden;
+}
+.brief-col > p { flex: 0 1 auto; min-height: 0; overflow: hidden; }
+.brief-col .panel-sub { margin: 0 0 2px; flex: 0 0 auto; font-size: 9.5px; }
+.brief-col .teach, .brief-col .quiz { font-size: 11.5px; line-height: 1.42; }
+/* 答案跟着问题读：不弹浮层、不盖住甲板，就地往下排，超出自己的栏高时才滚 */
+.brief-col .answer {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto;
+  margin: 3px 0 0; padding: 0; background: none; border: 0;
+  font-size: 11.5px; line-height: 1.42;
+}
+.brief-col .btn.small {
+  flex: 0 0 auto; align-self: flex-start;
+  margin-top: 2px; padding: 2px 7px; font-size: 10px;
+}
+/* 没有「想一想」的关卡（C05/C07/C08）不必留一栏空纸 */
+#panel-brief:has(#brief-col-quiz[hidden]) .brief-cols { grid-template-columns: 1fr 0.88fr; }
+
+/* 底栏最右：报警 + 出动记录。
+   两块原先都在左栏，一共占 180 px；左栏在 1366×800 下只有 506 px，
+   简报自己就要 371~536 px，它们必须离开，否则 C08 整列要滚。
+   放在这里而不是右栏：底栏有 400 px 横向余量，纵向则由两块自己分，
+   报警吃余高、记录按内容走，任一块过长时只有它自己滚。 */
+#dock-side {
+  flex: 0 0 196px;
+  min-width: 0;
+  display: flex; flex-direction: column; gap: 8px;
+  min-height: 0;
+}
+#dock-side > #panel-alarm {
+  flex: 1 1 auto; min-height: 0;
+  display: flex; flex-direction: column;
+  padding: 5px 8px 5px;
+  overflow: hidden;
+}
+#dock-side > #panel-runs {
+  flex: 0 0 auto; min-height: 0;
+  display: flex; flex-direction: column;
+  padding: 5px 8px 5px;
+  overflow: hidden;
+}
+#dock-side .panel-head { padding-bottom: 3px; margin-bottom: 3px; }
+#dock-side .alarm-list {
+  flex: 0 1 auto; min-height: 0; max-height: 170px;
+  overflow-y: auto; gap: 2px;
+}
+#dock-side .alarm-list li { padding: 2px 6px; font-size: 10.5px; line-height: 1.3; }
+#dock-side .empty { font-size: 10.5px; line-height: 1.3; margin-top: 0; }
+#dock-side .runs-list {
+  flex: 0 1 auto; min-height: 0; max-height: 120px;
+  overflow-y: auto; gap: 2px;
+}
+#dock-side .runs-row { grid-template-columns: 28px 1fr 32px; padding: 2px 4px; font-size: 9.5px; }
+#dock-side .btn.small { margin-top: 3px; padding: 2px 7px; font-size: 10px; }
 
 .runs-list { display: flex; flex-direction: column; gap: 4px; }
 .runs-row {
@@ -772,9 +865,11 @@ span[hidden] { display: none; }
 /* 雷达九关常驻之后，底栏高度是全局预算问题，不再是空情关一家的事：
    296 px 是「雷达主操作面」的尺寸，但九关都按这个高度付账时，
    右栏只剩 325 px——遥测 166 + 选中面板 130，12 个按钮里 4 个掉出面板。
-   所以分层：空情关仍给 296（那一关雷达是主操作面），其余关给 208
-   （雷达退成辅助读数，圆盘半径仍有 70 上下，方位数排得开）。 */
-#dock:has(.radar:not([hidden])) { flex: 0 0 208px; padding: 0; }
+   所以分层：空情关仍给 296（那一关雷达是主操作面），其余关给 220
+   （雷达退成辅助读数，但那 12 px 是算出来的：208 px 时 C08 的简报
+   还差 8 px、「看答案」展开后差得更多；220 让三栏全部落地，
+   代价是中间画布 372 px——仍然比 1180 档的 341 高）。 */
+#dock:has(.radar:not([hidden])) { flex: 0 0 220px; padding: 0; }
 /* 空情关的雷达是主操作面，要更大的圆盘——但那 88 px 是从右栏身上割的。
    窗口高到 860 px 以上时右栏撑得住（325 → 411），矮窗口里撑不住：
    选中面板只剩 153 px，而卡片 + 7 个按钮要 239。
@@ -784,7 +879,11 @@ span[hidden] { display: none; }
   body.mil #dock:has(.radar:not([hidden])) { flex: 0 0 296px; }
 }
 .radar {
-  flex: 0 0 512px;
+  /* 400 而不是 512：雷达是方的，宽度早就不是瓶颈——512 px 的面板里
+     只装着一个 176 px 的圆盘，剩下三百多像素全是空白（实测）。
+     收窄到 400 之后让出来的那 112 px 归简报，C08/C09 的长文案才装得下。
+     圆盘尺寸由高度决定，所以收窄宽度不会让雷达变小。 */
+  flex: 0 0 400px;
   display: flex; flex-direction: column; gap: 4px;
   padding: 5px 8px 6px;
   background: var(--panel-2);
@@ -793,14 +892,16 @@ span[hidden] { display: none; }
   overflow: hidden;
 }
 .radar[hidden] { display: none; }
-/* 表头允许折成两行：雷达涨到 512 px 之后，量程那一段在 1180 档
-   仍然差十几个像素放不进去。底部一栏本来就有余量（圆盘是方的，
-   高度才是瓶颈），折一行只让画布少 15 px，比把「每环 12 km」截成
-   「每环 1」好得多——那半句正是这一栏唯一没法从别处读到的东西。 */
+/* 表头允许折成两行：400 px 宽要装下名称、扇区、PPI 标注、中继、量程，
+   1180 档仍然放不进去。底部一栏本来就有余量（圆盘是方的，高度才是瓶颈），
+   折一行只让画布少 15 px，比把「每环 12 km」截成「每环 1」好得多——
+   那半句正是这一栏唯一没法从别处读到的东西。
+   字号同步降到 10 px：400 px 比原来的 512 px 少了两成，不缩字号就必然折行，
+   而折行会让圆盘矮 15 px，比字小半个点更伤。 */
 .radar-head {
-  display: flex; flex-wrap: wrap; align-items: baseline; gap: 9px;
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 7px;
   row-gap: 1px;
-  font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em;
+  font-family: var(--mono); font-size: 10px; letter-spacing: .08em;
   color: var(--ink-3); white-space: nowrap;
 }
 .radar-head > * { flex: 0 0 auto; }
@@ -815,7 +916,9 @@ span[hidden] { display: none; }
 }
 .rh-relay.off { color: var(--ink-3); }
 .rh-relay.on { color: var(--green); border-color: #2c6340; }
-#radar-scope { margin-left: auto; color: var(--ink-3); font-size: 9.5px; }
+/* 量程现在是读数格里的一行（不再是表头右端的右对齐标签），
+   所以只保留数值的排法：跟着 .rs-row 的基线走，不抢右对齐。 */
+#radar-scope { color: var(--ink-3); font-size: 9.5px; }
 .radar-body {
   flex: 1 1 auto; min-height: 0;
   display: flex; align-items: stretch; gap: 10px;
@@ -847,6 +950,9 @@ span[hidden] { display: none; }
 .rs-grid {
   display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 10px;
 }
+/* 量程单独占一整行：它比另外六个读数都长（「48 km · 每环 12 km」），
+   挤在半栏里会把数字折成两行，比独占一行还高。 */
+.rs-grid .rs-scope { grid-column: 1 / -1; }
 .rs-row {
   display: flex; align-items: baseline; justify-content: space-between; gap: 6px;
   font-size: 10.5px; line-height: 1.45;
@@ -958,21 +1064,47 @@ span[hidden] { display: none; }
 }
 
 @media (max-width: 1280px) {
-  #body { grid-template-columns: 306px minmax(0, 1fr) 326px; }
+  /* 左栏 306 → 344：窄档下每行步骤正文少十来像素，C08 的七条会折成两行、
+     左栏要多滚 39 px。让右栏从 326 收到 300（右栏只剩遥测与选中卡两块，
+     300 还够），换来的 44 px 给左栏，十关就都不用滚了。 */
+  #body { grid-template-columns: 344px minmax(0, 1fr) 300px; }
   .tel-v { font-size: 19px; }
   h1 { font-size: 22px; }
+  /* 这一档底栏总宽少 86 px，三栏并排就装不下 C08/C09 的长文案了。
+     让它整栏可滚，但先把内层全部放开（overflow:visible + flex:0 0 auto）：
+     内层只要还留着 overflow:hidden，段落会被裁成半行——那比滚一下糟得多。
+     改前左栏要滚 519~862 px，现在最多三十来个像素。 */
+  #panel-brief { overflow-y: auto; }
+  #panel-brief .brief-cols { flex: 0 0 auto; align-items: start; overflow: visible; }
+  #panel-brief .brief-desc { flex: 0 0 auto; overflow: visible; }
+  .brief-col { overflow: visible; }
+  .brief-col > p { flex: 0 0 auto; overflow: visible; }
+  .brief-col .answer { flex: 0 0 auto; overflow: visible; }
+  /* 底栏按这个宽度重新分：雷达与侧栏各让一截给简报，三栏就能摊开，
+     C08 的长文案只差十几像素，收窄之后连那点滚动也省了。 */
+  .radar { flex: 0 0 344px; }
+  #dock-side { flex: 0 0 180px; }
 }
 
-/* 1180 这一档右栏只剩 300 px 宽、515 px 高。报警已经挪去左栏，
-   右栏只剩遥测 + 选中卡两块，选中卡因此拿到了两百多像素；
-   这一档再把遥测排成四列、日志让出 8 px、选中卡内边距各收 1~3 px，
-   按钮行就能整排露出来，不靠滚动。 */
+/* 1180 这一档右栏只剩 300 px 宽、515 px 高。报警已经不在这里（先挪左栏、
+   现在在底栏最右的 #dock-side），右栏只剩遥测 + 选中卡两块，选中卡因此
+   拿到了两百多像素；这一档再把遥测排成四列、日志让出 8 px、选中卡内边距
+   各收 1~3 px，按钮行就能整排露出来，不靠滚动。
+   左栏 280 → 336：跟 1280 档一样的原因（C08 要 107 px 才够），右栏退到
+   284——它这一档本来就只装两块面板，还能再收一点。 */
 @media (max-width: 1180px) {
-  #body { grid-template-columns: 280px minmax(0, 1fr) 300px; gap: 8px; padding: 8px; }
+  #body { grid-template-columns: 336px minmax(0, 1fr) 284px; gap: 8px; padding: 8px; }
   #dock { margin: 0 8px 8px; }
   .brand-sub { display: none; }
   .fps { display: none; }
   .brief-desc, .teach, .quiz { font-size: 13px; }
+  /* 简报在底栏三栏并排，这一档底栏只剩 500 px 出头，比 1280 档又少百来像素。
+     正文不再放到 13 px（那是简报还在左栏单列时的尺寸），跟着基线留 11.5 px，
+     三栏才排得开。上面那条 13 px 仍留着给别处引用 .teach/.quiz 的版面。 */
+  #panel-brief .brief-desc,
+  #panel-brief .teach,
+  #panel-brief .quiz,
+  #panel-brief .answer { font-size: 11.5px; line-height: 1.42; }
   .task-steps li { font-size: 13px; }
   .tel-grid { grid-template-columns: repeat(4, 1fr); gap: 5px; }
   .tel-cell { padding: 5px 5px; gap: 2px; }
@@ -996,7 +1128,10 @@ span[hidden] { display: none; }
      ② 读数从三列改两列，航迹列表只留两条 —— 高度不够时先砍信息，不砍字号，
         字号一缩到底就没人看了。 */
   #dock:has(.radar:not([hidden])) { flex-basis: 208px; }
-  .radar { flex: 0 0 448px; padding: 4px 6px 5px; gap: 3px; }
+  /* 雷达 448 → 344：448 是底栏只有雷达时留下的宽度，现在底栏还装着简报和
+     侧栏，448 px 里有一大半是空白（圆盘只有 169 px，宽度不决定它的大小）。
+     344 时读数区仍有一百四十多像素，量程那行长句也放得下，不挤。 */
+  .radar { flex: 0 0 344px; padding: 4px 6px 5px; gap: 3px; }
   .radar-head { font-size: 9.5px; letter-spacing: 0; gap: 7px; }
   .radar-head .rh-tag { display: none; }
   /* 这一档表头本来就挤（412 px 宽要装下名称、扇区、量程、中继），
@@ -1036,7 +1171,12 @@ span[hidden] { display: none; }
   .rs-track { grid-template-columns: 24px 34px 54px 1fr; font-size: 9.5px; gap: 7px; }
   .rs-track .tk-st { display: block; }
   .rs-note { flex: 0 0 auto; margin-top: 1px; font-size: 9.5px; }
-  #dock:has(.radar:not([hidden])) { height: 244px; }
+  /* 这一档底栏里现在有两块：雷达和简报。横向排不下，改竖直摞起来，
+     高度交给内容，不再钉死 244 —— 简报的长短随关卡走，钉死就会裁字。 */
+  #dock { flex-direction: column; }
+  #dock:has(.radar:not([hidden])) { flex: 0 0 auto; height: auto; }
+  #panel-brief { flex: 0 0 auto; overflow: visible; }
+  .brief-cols { grid-template-columns: 1fr; gap: 0; }
   .sel-actions { grid-template-columns: repeat(3, 1fr); }
   #topbar { height: auto; min-height: 56px; flex-wrap: wrap; padding: 8px 12px; gap: 10px; }
   .clock { margin-left: 0; }
