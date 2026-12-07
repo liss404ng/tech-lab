@@ -2584,7 +2584,7 @@
       return '任务失败：一架都没回收。先清空着舰区，再按油量顺序接机。';
     }
     return w.won
-    ? '四架攻击机全部升空。甲板恢复待命状态。'
+    ? '四架游隼全部升空。甲板恢复待命状态。'
     : '任务超时，仍有飞机未升空。重新安排加油、挂弹和弹射顺序。';
   }
 
@@ -4809,138 +4809,136 @@
     ctx.restore();
   }
 
-  /* A-08「重锤」俯视轮廓：比游隼宽一圈的重型攻击机。
+  /* A-08「重锤」俯视轮廓：双发重型战斗机，不是对地攻击机。
    *
-   * 三个一眼能认出来的差别，也是它在甲板上要付代价的三件事：
-   *   1. 机身粗、机头钝 —— 挂的是对地弹，不是空优构型；
-   *   2. 机翼平直、更长，翼下四个挂点排成一排 —— 挂弹 12 秒不是没理由的；
-   *   3. 两台发动机吊在翼根，喷口比游隼粗一倍 —— 尾流宽，blastScale 1.35。
-   * 尺寸放大到 1.30：它本来就更重更大，画成一样大会让人以为「重」只是数值。 */
+   * 上一版把它画成了钝头、宽身、平直翼、发动机吊在翼根的样子——
+   * 那是对地攻击机（苏-25 / A-10 那一类）的剪影，读起来「慢、笨、低空」。
+   * 重锤在关卡里干的是重载波次、远程护航，它该读成「大、快、猛」。
+   *
+   * 现在按重型战斗机画，四个特征是承重的：
+   *   1. 尖雷达罩 + 长机头 —— 前端有一部雷达，是夺取制空权的机器；
+   *   2. 45° 后掠梯形翼 + 翼根填角 —— 高亚音速机动，不是低速盘旋；
+   *   3. 双发并进机身（不是吊舱），喷口粗一倍 —— 推力大，尾流宽，blastScale 1.35；
+   *   4. 外倾双垂尾 + 双平尾 —— 和游隼同族但更远、更重，一眼可辨。
+   * 机身比游隼长 13%、翼展略大一圈：它「重」得看得出来，而不是只有数值重。
+   *
+   * 画法：整机一条闭合轮廓（机翼焊在机身里，不分两条路径），
+   * 然后按「翼面暗部 → 双垂尾 → 双喷口 → 座舱 → 挂弹」叠细节。
+   * 分两条路径画过三轮，每一轮机翼的闭合边都斜穿机身、把整机填成一枚三角。 */
   function drawHeavyShape(color, ord) {
     var ctx = G.ctx, i;
-    var WING = isAir() ? '#0b2a16' : '#adb8bd';  /* 翼面比甲板亮两档，避免糊进底色 */
-    var WING_EDGE = isAir() ? 'rgba(51,255,102,.55)' : '#1d2b33';
+    /* 甲板色偏暗，翼面和机身同色填充、只靠一条深描边 + 翼面暗部读出结构。
+     * 早期版本把机翼填成浅灰实色，浅色压深色反而让整机糊成「一枚三角」，
+     * 和 FA-08 一样用单色 + 描边，小尺寸下才立得住。 */
+    var EDGE = '#0b1216';
 
-    /* 机身：钝头、宽体、双发 */
-    ctx.beginPath();
-    ctx.moveTo(9.9, 0);
-    ctx.lineTo(9.1, -1.15);
-    ctx.lineTo(7.4, -1.95);
-    ctx.lineTo(3.2, -2.35);
-    ctx.lineTo(-3.4, -2.45);
-    ctx.lineTo(-8.4, -2.05);
-    ctx.lineTo(-9.4, -1.15);
-    ctx.lineTo(-9.4, 1.15);
-    ctx.lineTo(-8.4, 2.05);
-    ctx.lineTo(-3.4, 2.45);
-    ctx.lineTo(3.2, 2.35);
-    ctx.lineTo(7.4, 1.95);
-    ctx.lineTo(9.1, 1.15);
-    ctx.closePath();
+    /* 整机一条闭合路径。这是踩了三次坑才定下来的画法：
+     * 先用「机身一条、机翼一条」分开画，机翼的闭合边必然斜穿机身，
+     * 甲板 14 px/单位 的尺寸下整机立刻读成一个大三角；
+     * 改成一条路径把翼根和机身焊在一起，轮廓上只剩「翼尖—后缘缺口—平尾」三个折点，
+     * 才看得出是双发重型战斗机。
+     * 顺序：机头 → 边条 → 翼根前缘 → 翼尖 → 翼后缘 → 后机身缺口 → 平尾 → 机尾。
+     * 只写右半边（y 为负），左半边在下面镜像回来。 */
+    var HALF = [
+      [10.4, 0], [9.8, -0.26], [8.9, -0.56], [7.7, -0.92],
+      [6.4, -1.16], [4.6, -1.30], [3.2, -1.34],
+      [-0.9, -6.95], [-2.7, -6.95], [-2.0, -1.38],
+      [-2.6, -1.30], [-5.4, -1.24],
+      [-6.6, -1.22], [-9.6, -4.10], [-10.4, -4.10], [-10.0, -1.16],
+      [-10.6, -1.00]
+    ];
+    function outline() {
+      ctx.beginPath();
+      ctx.moveTo(HALF[0][0], HALF[0][1]);
+      for (var k = 1; k < HALF.length; k++) ctx.lineTo(HALF[k][0], HALF[k][1]);
+      for (var m = HALF.length - 2; m >= 0; m--) ctx.lineTo(HALF[m][0], -HALF[m][1]);
+      ctx.closePath();
+    }
+
+    outline();
     ctx.fillStyle = color;
     ctx.fill();
-    ctx.strokeStyle = '#0b1216';
-    ctx.lineWidth = 0.36;
+    ctx.strokeStyle = EDGE;
+    ctx.lineWidth = 0.44;
     ctx.stroke();
 
-    /* 平直机翼：前缘略微后掠，翼尖切平——和游隼的梯形翼区别开 */
-    ctx.beginPath();
-    ctx.moveTo(3.6, -2.2);
-    ctx.lineTo(1.9, -10.9);
-    ctx.lineTo(-1.4, -11.0);
-    ctx.lineTo(-3.2, -2.3);
-    ctx.lineTo(-3.2, 2.3);
-    ctx.lineTo(-1.4, 11.0);
-    ctx.lineTo(1.9, 10.9);
-    ctx.lineTo(3.6, 2.2);
-    ctx.closePath();
-    ctx.fillStyle = WING;
-    ctx.fill();
-    ctx.strokeStyle = WING_EDGE;
-    ctx.lineWidth = 0.4;
-    ctx.stroke();
-
-    /* 翼梁：一条浅色中线，读成「有厚度」 */
-    ctx.strokeStyle = 'rgba(246,252,255,.46)';
-    ctx.lineWidth = 0.26;
-    ctx.beginPath();
-    ctx.moveTo(1.6, -10.4);
-    ctx.lineTo(1.6, 10.4);
-    ctx.stroke();
-
-    /* 翼下四个挂点：重锤挂的是对地弹，比游隼多一倍。
-     * 挂上之后一排粗弹体，是它「挂弹慢」最直观的解释。 */
-    var hardZ = [-8.6, -5.4, 5.4, 8.6];
-    for (i = 0; i < 4; i++) {
-      var hz = hardZ[i], loaded = ord > 0 && (i < 2 ? ord >= 1 : ord >= 2);
-      ctx.fillStyle = '#0d1519';
-      ctx.fillRect(0.4, hz - 0.34, 2.3, 0.68);
-      if (!loaded) continue;
-      ctx.fillStyle = '#c8b78e';
-      ctx.fillRect(0.5, hz - 0.3, 4.6, 0.6);
-      ctx.fillStyle = '#9a8248';
-      ctx.fillRect(4.3, hz - 0.42, 1.1, 0.84);
-      ctx.fillStyle = '#5f6a70';
-      ctx.fillRect(0.5, hz - 0.44, 1.2, 0.88);
+    /* 翼面暗部：贴着翼尖后缘一块，把「翼」和「后机身」在色阶上分开。
+     * 位置必须和 HALF 里翼根前缘 3.2 / 翼尖 -0.9,-2.7 / 翼后缘 -2.0 对齐，
+     * 错开一点就会露出一条穿帮的缝。 */
+    for (var s = -1; s <= 1; s += 2) {
+      ctx.beginPath();
+      ctx.moveTo(3.2 * 1, s * 1.34);
+      ctx.lineTo(-0.9, s * 6.95);
+      ctx.lineTo(-2.7, s * 6.95);
+      ctx.lineTo(-2.0, s * 1.38);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(0,0,0,.10)';
+      ctx.fill();
     }
 
-    /* 翼根双发短舱 + 粗喷口 */
+    /* 外倾双垂尾：俯视下是两条后掠窄条。单垂尾会立刻读成苏-25 那一类攻击机，
+     * 双垂尾是重型战斗机最省笔画的一个记认点，14 px 尺寸下也还看得出两个尖。 */
+    for (var v = -1; v <= 1; v += 2) {
+      ctx.beginPath();
+      ctx.moveTo(-5.7, v * 1.02);
+      ctx.lineTo(-8.8, v * 2.90);
+      ctx.lineTo(-9.5, v * 2.72);
+      ctx.lineTo(-7.1, v * 0.95);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(9,15,19,.85)';
+      ctx.fill();
+    }
+
+    /* 双发喷口：并进机身后段、不伸出轮廓。吊在机尾外侧就成了运输机的挂法。 */
     for (i = 0; i < 2; i++) {
-      var sz = i === 0 ? -3.55 : 3.55;
-      ctx.fillStyle = '#8b979c';
-      ctx.fillRect(-6.6, sz - 1.25, 6.2, 2.5);
-      ctx.strokeStyle = '#16242c';
-      ctx.lineWidth = 0.28;
-      ctx.strokeRect(-6.6, sz - 1.25, 6.2, 2.5);
-      /* 进气道口 */
+      var sz = i === 0 ? -0.48 : 0.48;
       ctx.fillStyle = '#0a1014';
-      ctx.fillRect(0.2, sz - 0.95, 0.9, 1.9);
-      /* 喷口 */
-      ctx.fillStyle = '#0a1014';
-      ctx.fillRect(-9.2, sz - 1.0, 2.6, 2.0);
-      ctx.fillStyle = 'rgba(240,160,90,.32)';
-      ctx.fillRect(-9.2, sz - 0.82, 0.7, 1.64);
+      ctx.fillRect(-10.5, sz - 0.36, 1.1, 0.72);
+      ctx.fillStyle = 'rgba(240,160,90,.45)';
+      ctx.fillRect(-10.5, sz - 0.22, 0.38, 0.44);
     }
 
-    /* 座舱：宽体机是串列双座，画成一条长窗而不是游隼那种圆窗 */
-    ctx.fillStyle = '#0c171d';
+    /* 座舱：单座气泡罩，靠前、细长。串列双座是攻击机的记认，这里必须是一座。 */
     ctx.beginPath();
-    ctx.moveTo(8.6, -0.95);
-    ctx.lineTo(4.6, -1.25);
-    ctx.lineTo(4.6, 1.25);
-    ctx.lineTo(8.6, 0.95);
+    ctx.moveTo(8.4, 0);
+    ctx.quadraticCurveTo(7.5, -0.52, 5.9, -0.56);
+    ctx.lineTo(5.0, -0.28);
+    ctx.lineTo(5.0, 0.28);
+    ctx.lineTo(5.9, 0.56);
+    ctx.quadraticCurveTo(7.5, 0.52, 8.4, 0);
     ctx.closePath();
+    ctx.fillStyle = '#0b1620';
     ctx.fill();
     ctx.strokeStyle = 'rgba(170,220,232,.55)';
-    ctx.lineWidth = 0.3;
+    ctx.lineWidth = 0.15;
     ctx.stroke();
 
-    /* 外倾双垂尾：比游隼更大、更靠内，重锤的标志性剪影 */
-    ctx.fillStyle = 'rgba(9,15,19,.82)';
-    ctx.beginPath();
-    ctx.moveTo(-5.4, -1.5);
-    ctx.lineTo(-7.6, -4.6);
-    ctx.lineTo(-8.7, -4.1);
-    ctx.lineTo(-6.6, -1.35);
-    ctx.closePath();
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(-5.4, 1.5);
-    ctx.lineTo(-7.6, 4.6);
-    ctx.lineTo(-8.7, 4.1);
-    ctx.lineTo(-6.6, 1.35);
-    ctx.closePath();
-    ctx.fill();
-
-    /* 蒙皮分块：两条横线，把机身读成「有几段」 */
-    ctx.strokeStyle = 'rgba(240,248,250,.22)';
-    ctx.lineWidth = 0.18;
-    ctx.beginPath();
-    ctx.moveTo(2.2, -2.2);
-    ctx.lineTo(2.2, 2.2);
-    ctx.moveTo(-4.2, -2.4);
-    ctx.lineTo(-4.2, 2.4);
-    ctx.stroke();
+    /* 翼下挂弹：四枚，两对外侧短、内侧长。
+     * 单枚弹是「尖头 + 方尾 + 小尾翼」，不是一根棒；弹头不出翼前缘，否则像悬空。 */
+    if (ord > 0) {
+      var pyl = [
+        [-4.3, -2.6, 2.7, 0.32],
+        [-1.7, -2.3, 2.9, 0.42],
+        [1.7, -2.3, 2.9, 0.42],
+        [4.3, -2.6, 2.7, 0.32]
+      ];
+      for (i = 0; i < 4; i++) {
+        var hz = pyl[i][0], x0 = pyl[i][1], len = pyl[i][2], th = pyl[i][3];
+        var x1 = x0 + len;
+        ctx.beginPath();
+        ctx.moveTo(x0, hz - th / 2);
+        ctx.lineTo(x1, hz - th / 2);
+        ctx.lineTo(x1 + 0.42, hz);
+        ctx.lineTo(x1, hz + th / 2);
+        ctx.lineTo(x0, hz + th / 2);
+        ctx.closePath();
+        ctx.fillStyle = th > 0.38 ? '#d9a74e' : '#e2c58a';
+        ctx.fill();
+        ctx.strokeStyle = EDGE;
+        ctx.lineWidth = 0.10;
+        ctx.stroke();
+      }
+    }
   }
 
   /* EW-08「哨兵」俯视轮廓：粗机身、平直上单翼、四台涡轮螺旋桨、机背旋转雷达罩。

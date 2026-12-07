@@ -6,7 +6,7 @@ window.LEVEL1 = {
   id: 'c01',
   no: 'C01',
   name: '黎明出动',
-  subtitle: '整备并放飞四架攻击机',
+  subtitle: '整备并放飞四架战斗机',
   diff: '基础',
   minutes: 6,
   timeLimit: 360,
