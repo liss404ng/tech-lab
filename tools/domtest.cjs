@@ -208,7 +208,7 @@ ck('第 14 秒那条跟上', $('drama-line').textContent.indexOf('一号位') >=
 ck('通话计数 2 / 4', $('drama-count').textContent === '2 / 4');
 ck('说话人跟着换', $('drama-who').textContent === '舰桥');
 step(80);
-ck('第 95 秒那条跟上', $('drama-line').textContent.indexOf('第一架出去了') >= 0);
+ck('第 95 秒那条跟上', $('drama-line').textContent.indexOf('海上很静') >= 0);
 ck('通话计数 3 / 4', $('drama-count').textContent === '3 / 4');
 ck('通话带高亮类', $('drama-line').className.indexOf('hit') >= 0);
 /* 换关要重来，否则上一关的台词会跟着下一关跑 */
