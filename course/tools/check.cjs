@@ -53,6 +53,24 @@ check('11 页幻灯片', slides.length === 11, '实际 ' + slides.length);
   check('HUD 元素 #' + id, html.indexOf('id="' + id + '"') >= 0);
 });
 
+/* ---------------------------------------------------- 1b. 版本号对账
+ * 课件角标上的版本号必须和实验室 js/app.js 的 VERSION 一致。
+ * 这一条和下面「数字漂移」是同一类错：两边各写一份，改一边就悄悄分叉了。 */
+const labApp = read(path.join(labRoot, 'js', 'app.js'));
+const labVerM = labApp.match(/var VERSION = '([^']+)';/);
+const labVer = labVerM ? labVerM[1] : '';
+check('实验室有 VERSION 常量', !!labVer, labVer || '未找到');
+check('课件有版本角标 #ver-tag', html.indexOf('id="ver-tag"') >= 0);
+check('课件角标语形如「CV-08 实验室 v1.0」',
+  /<div class="ver-tag" id="ver-tag">CV-08 实验室 v\d+\.\d+<\/div>/.test(html),
+  (html.match(/<div class="ver-tag"[^>]*>([^<]*)</) || [])[1]);
+check('课件版本号与实验室一致',
+  !!labVer && html.indexOf('id="ver-tag">CV-08 实验室 v' + labVer + '<') >= 0,
+  '实验室 v' + labVer);
+check('CSS 有 .ver-tag 样式', css.indexOf('.ver-tag') >= 0);
+check('打印时藏掉版本角标', /\.ver-tag\s*\{[^}]*display:\s*none/.test(css) ||
+  /\.progress[^{]*\.ver-tag[^{]*\{[^}]*display:\s*none/.test(css));
+
 check('脚本顺序 data → widgets → deck',
   html.indexOf('js/data.js') < html.indexOf('js/widgets.js') &&
   html.indexOf('js/widgets.js') < html.indexOf('js/deck.js'));

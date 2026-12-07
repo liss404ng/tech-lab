@@ -5,6 +5,12 @@
   var C = root.CANVAS;
   var K = root.CARRIER;
 
+  /* 版本号：全程序唯一来源。
+   * 顶栏角标、帮助弹窗脚注、页面标题三处都读这两个常量，
+   * 发新版本只改这里，不要去 HTML 和 CSS 里找第二份。 */
+  var VERSION = '1.0';
+  var BUILD = '2026-12-07';
+
   var G = {
     el: {},
     world: null,
@@ -161,6 +167,7 @@
   /* ------------------------------------------------------------ 启动 */
   function boot() {
     var ids = ['topbar', 'mission-no', 'mission-name', 'mission-clock', 'btn-run', 'btn-reset',
+    'brand-ver', 'help-ver',
     'btn-help', 'btn-help-close', 'sel-speed', 'hud-fps', 'left', 'right', 'center', 'dock',
     'log-float', 'log-head', 'log-count', 'log-toggle', 'log-last',
     'scene', 'scene-wrap', 'view-label', 'op-hint', 'panel-task', 'brief-no', 'task-title',
@@ -190,6 +197,14 @@
     'status-bar', 'hud-air'];
     var i;
     for (i = 0; i < ids.length; i++) G.el[ids[i].replace(/-/g, '_')] = $(ids[i]);
+
+    /* 版本号落到三处：这里只写两处静态位置，
+     * 标题里的那一份在 resetWorld() 里拼（标题本身就跟着关卡换）。 */
+    if (G.el.brand_ver) G.el.brand_ver.textContent = 'v' + VERSION;
+    if (G.el.help_ver) {
+      G.el.help_ver.textContent = 'CV-08 飞行甲板 v' + VERSION +
+        ' · 十关 · ' + BUILD + ' · 单文件静态版';
+    }
 
     /* 十关的关卡数据在这里一次挂好：切关只是换引用，不重新解析脚本 */
     G.levels = {
@@ -868,7 +883,7 @@
     el.help.hidden = true;
     el.toast.classList.remove('show');
     el.tip.hidden = true;
-    document.title = 'CV-08 飞行甲板 · ' + G.level.name;
+    document.title = 'CV-08 飞行甲板 · ' + G.level.name + ' · v' + VERSION;
 
     /* 回收关与出动关的标签不同；交替关两者都要 */
     el.tel_title.textContent = air ? '空情遥测' : (fire ? '损管遥测' : (wave ? '波次遥测' : (mixed ? '放收遥测' : (recover ? '回收遥测' : '甲板遥测'))));
@@ -5107,6 +5122,8 @@
   /* ------------------------------------------------------------ 测试出口 */
   root.CARRIERAPP = {
     boot: boot,
+    version: VERSION,
+    build: BUILD,
     state: G.state,
     G: G,
     reset: resetWorld,

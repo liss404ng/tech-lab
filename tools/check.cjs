@@ -52,6 +52,41 @@ const level = read('data/level1.js');
 
 check('五区顺序 left->center->right', html.indexOf('id="left"') < html.indexOf('id="center"') &&
   html.indexOf('id="center"') < html.indexOf('id="right"'));
+
+/* ------------------------------------------------------------ 版本号
+ * 版本号只有一个来源：js/app.js 顶上的 VERSION / BUILD 两个常量。
+ * 这里断言的是「确实只有一份」：HTML 里不许写死版本数字，
+ * 顶栏角标与帮助脚注必须是空壳、由脚本灌进去。 */
+const verM = appjs.match(/var VERSION = '([^']+)';/);
+const buM = appjs.match(/var BUILD = '([^']+)';/);
+check('版本常量 VERSION 存在', !!verM, verM ? verM[1] : '未找到');
+check('版本常量 BUILD 存在', !!buM, buM ? buM[1] : '未找到');
+check('版本号形如 1.0', !!verM && /^\d+\.\d+$/.test(verM[1]), verM && verM[1]);
+check('顶栏有版本角标 #brand-ver', html.indexOf('id="brand-ver"') >= 0);
+check('帮助弹窗有版本脚注 #help-ver', html.indexOf('id="help-ver"') >= 0);
+check('版本角标是空壳（不写死文字）',
+  /<span class="brand-ver" id="brand-ver"><\/span>/.test(html));
+check('帮助脚注是空壳（不写死文字）',
+  /<div class="help-ver" id="help-ver"><\/div>/.test(html));
+check('HTML 里没有手写版本数字', !/\bv\d+\.\d+\b/.test(html) && !/版本\s*\d+\.\d+/.test(html));
+check('顶栏角标挂的是 .brand 里', (function () {
+  const b = html.indexOf('class="brand"');
+  const v = html.indexOf('id="brand-ver"');
+  const m = html.indexOf('class="mission"');
+  return b >= 0 && v > b && v < m;
+})());
+check('帮助脚注在 .help-card 内、</ul> 之后', (function () {
+  const card = html.indexOf('class="help-card"');
+  const ul = html.lastIndexOf('</ul>', html.indexOf('id="help-ver"'));
+  return card >= 0 && ul > card && html.indexOf('id="help-ver"') > ul;
+})());
+check('CSS 有 .brand-ver 样式', css.indexOf('.brand-ver') >= 0);
+check('CSS 有 .help-ver 样式', css.indexOf('.help-ver') >= 0);
+check('脚本把版本写进角标', /brand_ver\.textContent\s*=\s*'v'\s*\+\s*VERSION/.test(appjs));
+check('脚本把版本写进帮助脚注', /help_ver\.textContent/.test(appjs) && /VERSION/.test(appjs));
+check('页面标题带版本', /document\.title\s*=\s*'CV-08 飞行甲板 · '\s*\+\s*G\.level\.name\s*\+\s*' · v'\s*\+\s*VERSION/.test(appjs));
+check('测试出口暴露 version', /version:\s*VERSION/.test(appjs));
+check('帮助脚注含构建日期', /help_ver[\s\S]{0,120}BUILD/.test(appjs));
 check('中栏ccanvas', html.indexOf('canvas id="scene"') >= 0);
 check('三个弹射器按', /act-cat1/.test(html) && /act-cat2/.test(html) && /act-cat3/.test(html));
 check('有任务步骤容', html.indexOf('id="task-steps"') >= 0);

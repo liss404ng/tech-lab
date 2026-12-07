@@ -63,6 +63,16 @@ ck('初始无报警', $('alarm-count').textContent === '0');
 ck('遮罩初始隐藏', $('overlay').hidden === true);
 ck('帮助初始隐藏', $('help').hidden === true);
 
+/* ------------------------------------------------------------ 版本号
+ * 版本号只有一个来源（js/app.js 的 VERSION），顶栏角标、帮助脚注、
+ * 页面标题三处都得显示同一个数——三处各写一份是最容易写歪的地方。 */
+ck('测试出口带版本', APP.version === '1.0', String(APP.version));
+ck('顶栏角标显示 v1.0', $('brand-ver').textContent === 'v1.0', $('brand-ver').textContent);
+ck('帮助脚注显示 v1.0', $('help-ver').textContent.indexOf('v1.0') >= 0, $('help-ver').textContent);
+ck('帮助脚注带构建日期', $('help-ver').textContent.indexOf(APP.build) >= 0, $('help-ver').textContent);
+ck('文档标题 = CV-08 飞行甲板 · 黎明出动 · v1.0',
+  page.win.document.title === 'CV-08 飞行甲板 · 黎明出动 · v1.0', page.win.document.title);
+
 /* ------------------------------------------------------------ 点选 */
 clickCanvas(70, 52);
 ck('点击命中 v1', APP.G.sel && APP.G.sel.id === 'v1');

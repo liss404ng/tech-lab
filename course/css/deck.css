@@ -646,6 +646,23 @@ input[type="range"]::-moz-range-thumb {
 .judge-item.done-ok { border-color: var(--green); }
 .judge-item.done-bad { border-color: var(--red); }
 
+/* 版本角标：钉在左下角，和右上角的课时标签对称，不抢阅读。
+   弱一级的灰、等宽字，像图纸角上的图号。 */
+.ver-tag {
+  position: fixed;
+  left: 26px;
+  bottom: 14px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: .1em;
+  color: var(--ink-3);
+  border: 1px solid var(--line-2);
+  border-radius: 2px;
+  padding: 2px 7px;
+  z-index: 30;
+  pointer-events: none;
+}
+
 /* ------------------------------------------------------------ 页脚 HUD */
 .lesson-tag {
   position: fixed;
@@ -773,7 +790,7 @@ body.js .slide.active .anim {
     break-after: page;
     height: 100vh;
   }
-  .progress, .hud, .lesson-tag { display: none; }
+  .progress, .hud, .lesson-tag, .ver-tag { display: none; }
   body.js .slide .anim { opacity: 1; transform: none; }
   * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }

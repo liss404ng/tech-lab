@@ -12,6 +12,9 @@
     <div class="brand">
       <span class="brand-ship">CV-08</span>
       <span class="brand-sub">飞行甲板作业</span>
+      <!-- 版本角标：文字由 js/app.js 里的 VERSION 写进来，这里只留空壳。
+           顶栏、帮助弹窗、页面标题共用同一个常量，改版本只改那一处。 -->
+      <span class="brand-ver" id="brand-ver"></span>
     </div>
     <div class="mission">
       <span id="mission-no">C01</span>
@@ -380,6 +383,8 @@
       <li><b>键盘</b> 空格 开始/暂停，R 重置，H 帮助，Esc 取消选择，1–6 选飞机。</li>
       <li><b>时间</b> 1x / 2x / 4x 只影响仿真速度，不影响判定。</li>
     </ul>
+    <!-- 版本脚注：文字由 js/app.js 的 VERSION 渲染，和顶栏角标同源。 -->
+    <div class="help-ver" id="help-ver"></div>
   </div>
 </div>
 
