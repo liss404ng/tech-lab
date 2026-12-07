@@ -51,7 +51,7 @@ window.LEVEL7 = {
     approachTime: 14,
     rolloutTime: 6,
     wireResetTime: 8,
-    fuelBurn: 0.12
+    fuelBurn: 0.18
   },
 
   /* 不写 fuelTime / armTime / taxiSpeed：交给机型规格，

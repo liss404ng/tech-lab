@@ -50,7 +50,7 @@ window.LEVEL5 = {
     approachTime: 14,
     rolloutTime: 6,
     wireResetTime: 8,
-    fuelBurn: 0.12
+    fuelBurn: 0.18
   },
 
   landing: {

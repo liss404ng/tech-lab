@@ -12,6 +12,31 @@
   var LAUNCH_P = 2.2;
   var ROLLOUT_P = 2.4;
 
+  /* ------------------------------------------------------------ 燃油模型
+   * 油耗不是一个常数。同样一箱油，飞机在做不同的事，烧得完全不是一个速度：
+   *
+   *   弹射后爬升加力   2.0 倍   —— 开加力爬升是全程最费油的一段
+   *   空中警戒（airborne）1.4 倍 —— 挂弹高速巡逻，随时准备接敌
+   *   等待航线（holding） 1.0 倍 —— 绕圈，是整个剖面里最省的飞法
+   *   进近（approach）    2.2 倍 —— 放起落架、减速、迎风，油表肉眼可见地走
+   *   拦阻滑跑（rollout） 0.2 倍 —— 已经接地，只剩发动机慢车
+   *
+   * 这三档系数是这一版把「油量」变成一条曲线的地方：原先只有 holding /
+   * approach 在掉油，airborne 一滴不烧——于是空战关里飞机在天上待一整局，
+   * 油表仍然停在 100%，油耗这条设计等于没写。现在升空即烧，而且爬升段
+   * 有明显的开头冲量，落地前还有进近段的第二段陡降。
+   *
+   * 低油再加一档：低于 FUEL_LOW 之后飞行员要留机动余油，不再按最优巡航
+   * 油门飞，油耗 ×FUEL_LOW_GAIN。所以曲线不是直线，越接近见底走得越快。
+   */
+  var FUEL_PHASE = { airborne: 1.4, holding: 1.0, approach: 2.2, rollout: 0.2 };
+  var FUEL_CLIMB = 2.0;        /* 弹射后爬升加力段倍数 */
+  var FUEL_CLIMB_TIME = 15;    /* 这一段持续多少秒 */
+  var FUEL_TRANSIT = 1.35;     /* 跨扇区转场：开加力赶路 */
+  var FUEL_LOW = 30;           /* 低油阈值（%）：开始留余油 */
+  var FUEL_LOW_GAIN = 1.25;
+  var FUEL_BINGO = 35;         /* 返航油量（%）：到了就该安排回收 */
+
   function dist(a, b) {
     var dx = a.x - b.x, dz = a.z - b.z;
     return Math.sqrt(dx * dx + dz * dz);
@@ -1914,15 +1939,60 @@
   };
 
   /* 空中燃油随时间消耗；耗尽即迫降（记事故）。
-   * fuelBurn 是可选项（前七关、C10 的大部分幕都没有）：没写就是 0——
+   * fuelBurn 是可选项（前七关的一部分、C10 的大部分幕都没有）：没写就是 0——
    * 曾经直接 `rules.fuelBurn * dt`，undefined × 数 = NaN，
    * NaN 一路传染进 fuel，Math.max(0, NaN) 还是 NaN，迫降判定永远不触发，
-   * 飞机烧着一箱「不是数」的油停在等待航线里。 */
+   * 飞机烧着一箱「不是数」的油停在等待航线里。
+   *
+   * 现在的不再是「每秒掉一个常数」，而是按飞行阶段分档：
+   * 爬升冲量（弹射后 15 秒）> 进近 > 警戒 > 待机，落地滑跑几乎不烧，
+   * 低油再乘一档。系数与理由写在文件头的 FUEL_* 常量那里。
+   *
+   * 为什么 airborne 也必须烧：空战关里飞机升空之后就在画面外待着，
+   * 原先只有 holding 掉油，于是「放出去」变成零成本——放得越多越好，
+   * 油耗这条约束整关不存在。现在升空即进爬升段，之后按警戒油门走，
+   * 「先放几架」才真的是一笔要付油钱的账。 */
+  World.prototype.fuelRate = function (ac) {
+    var base = (this.level.rules && this.level.rules.fuelBurn) || 0;
+    if (!base) return 0;
+    var k = FUEL_PHASE[ac.state] || 0;
+    if (!k) return 0;
+    /* 爬升段：弹射后头 15 秒开加力。launchedAt 是内核在 launch() 里打的戳；
+     * 开局就在空中、或者从上一幕接过来的飞机没有这个戳，从 0 算，
+     * 也就是当它已经飞在巡航高度上——不该凭空给它一段加力。 */
+    if (ac.state === 'airborne' && ac.launchedAt != null &&
+        (this.t - ac.launchedAt) < FUEL_CLIMB_TIME) {
+      k *= FUEL_CLIMB;
+    }
+    /* 跨扇区转场也开加力：9 秒（有中继 4 秒）要赶完一个扇区的距离 */
+    if (ac.transit > 0) k *= FUEL_TRANSIT;
+    /* 低油留余油：越接近见底，越不敢按最优巡航烧 */
+    if (ac.fuel < FUEL_LOW) k *= FUEL_LOW_GAIN;
+    return base * k;
+  };
+
   World.prototype.stepAir = function (ac, dt) {
-    if (ac.state !== 'holding' && ac.state !== 'approach') return;
-    var burn = (this.level.rules && this.level.rules.fuelBurn || 0) * dt;
-    ac.fuel = Math.max(0, ac.fuel - burn);
-    if (ac.fuel <= 0) {
+    var burning = ac.state === 'airborne' || ac.state === 'holding' ||
+      ac.state === 'approach' || ac.state === 'rollout';
+    if (!burning) return;
+    var burn = this.fuelRate(ac) * dt;
+    if (burn > 0) {
+      ac.fuel = Math.max(0, ac.fuel - burn);
+      /* 三档油量告警：只报一次，且只报真正在天上的那几档状态——
+       * 否则滑跑接地那 0.2 倍也会刷一条「低油」出来。 */
+      if (ac.fuelWarn == null) ac.fuelWarn = 0;
+      if (ac.fuelWarn < 1 && ac.fuel < FUEL_BINGO && ac.state !== 'rollout') {
+        ac.fuelWarn = 1;
+        this.log('warn', ac.callsign + ' 到达返航油量 ' + Math.round(ac.fuel) +
+          '% · 该安排回收了');
+      }
+      if (ac.fuelWarn < 2 && ac.fuel < FUEL_LOW && ac.state !== 'rollout') {
+        ac.fuelWarn = 2;
+        this.log('alarm', ac.callsign + ' 燃油仅剩 ' + Math.round(ac.fuel) +
+          '% · 优先让它进场');
+      }
+    }
+    if (ac.fuel <= 0 && ac.state !== 'rollout') {
       ac.state = 'ditched';
       ac.timer = 0;
       this.ditched++;
@@ -2195,6 +2265,9 @@
       if (ac.timer <= 0) {
         ac.timer = 0;
         ac.fuel = 100;
+        /* 加满就把告警档位归零：循环关里同一架会飞两趟，
+         * 不归零的话第二趟再次落到 35% 以下就不会再报警了。 */
+        ac.fuelWarn = 0;
         ac.state = 'ready';
         this.stats.fuelDone = true;
         /* 「火没灭时照样做整备」这个里程碑：加油/挂弹不依赖那条被烧断的通道，
@@ -2872,7 +2945,19 @@
     World: World,
     buildGraph: buildGraph,
     pathFind: pathFind,
-    dist: dist
+    dist: dist,
+    /* 油耗系数往外露一份：界面要画返航油量刻度、要算「还能撑几秒」，
+     * 那些数字必须和内核同一个来源，不能在 app.js 里再抄一遍。
+     * 抄一遍的后果是调内核曲线时界面读数不跟着动，而且没人会发现。 */
+    FUEL: {
+      PHASE: FUEL_PHASE,
+      CLIMB: FUEL_CLIMB,
+      CLIMB_TIME: FUEL_CLIMB_TIME,
+      TRANSIT: FUEL_TRANSIT,
+      LOW: FUEL_LOW,
+      LOW_GAIN: FUEL_LOW_GAIN,
+      BINGO: FUEL_BINGO
+    }
   };
 
   if (typeof module !== 'undefined' && module.exports) {

@@ -203,9 +203,13 @@
             <div class="sel-title"><b id="sel-name">游隼 01</b><span id="sel-type">FA-08「游隼」</span></div>
             <div class="sel-state" id="sel-state">停放</div>
             <div class="sel-bars">
-              <div class="bar-row"><span>燃油</span><div class="bar"><i id="sel-fuel-bar"></i></div><b id="sel-fuel">15%</b></div>
+              <div class="bar-row"><span>燃油</span><div class="bar"><i id="sel-fuel-bar"></i><span class="fuel-mark" id="sel-fuel-tick"></span></div><b id="sel-fuel">15%</b></div>
               <div class="bar-row"><span id="sel-ord-k">挂弹</span><div class="ord" id="sel-ord"></div><b id="sel-ord-n">0 / 2</b></div>
             </div>
+            <!-- 油耗读数：只在空中出现。写「每秒掉多少」而不是再画一条曲线——
+                 油量条本身是存量，玩家真正缺的信息是「照这个速度还能撑几秒」，
+                 这一行就是把存量换算成剩余时间。地面状态整行不显示。 -->
+            <div class="sel-fuel-sub" id="sel-fuel-sub" hidden></div>
           </div>
         </div>
         <!-- 没选中飞机时整块操作区都收起来：只剩一排灰按钮和一句提示，
@@ -374,7 +378,7 @@
       <li><b>尾流危险区</b> 弹射器后方红色区域有飞机时，弹射会中止并记事故。</li>
       <li><b>回收关</b> 着舰区必须清空才能「允许进场」；每次拦阻后要手点「重设拦阻索」并等 8 秒。</li>
       <li><b>交替关</b> 3 号弹射位压在着舰带上：占用它就没法接机。放一架、收一架轮着来。</li>
-      <li><b>空中耗油</b> 待机中的飞机每秒烧油，油少的先落；复飞要付出 6% 燃油和 1 次事故。</li>
+      <li><b>空中耗油</b> 升空即烧油，而且分档：弹射后头 15 秒爬升最费（约 2 倍），之后空中警戒约 1.4 倍，转场再开加力。油条上的红色刻度是返航油量 35%，掉到 30% 以下油耗还会再涨——越急越费。油少的先落，复飞额外付 6%。</li>
       <li><b>夜间灯光</b> 助降灯必须开、甲板照明必须是「暗」。进近途中灯一变，飞行员只能复飞。</li>
       <li><b>波次</b> 每个波次窗口有自己的机型、架数和开启/关闭时间。窗口关掉还没放够，本关立即判负。</li>
       <li><b>编成</b> 波次要求的可能不是「2 架某某机」，而是「1 架电子战 + 2 架重型战斗机」。编成里没有的机型弹出去也算白放；放够之后再多放同型也是白放。白放扣星。</li>

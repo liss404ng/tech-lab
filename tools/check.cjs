@@ -150,6 +150,7 @@ const dupIds = (() => {
   }
   return dup;
 })();
+
 check('id 不重复', dupIds.length === 0, dupIds.join(','));
 
 /* #sel-ops 只有 id、没有 class。按 class 写选择器不会报错，
@@ -393,6 +394,101 @@ const w4 = new K.World(L2);
 w4.aircraftById('v1').fuel = 1;
 for (let i = 0; i < 200; i++) w4.step(0.5);
 check('燃油耗尽迫降', w4.aircraftById('v1').state === 'ditched' && w4.ditched === 1);
+/* 油耗曲线：升空也要烧，而且分相位。
+   旧版只有 holding / approach 在掉油，airborne 一滴不烧——
+   第八关把飞机全弹上天之后油表停在 100%，油耗这条设计等于没写。 */
+check('燃油模型常量齐备', K.FUEL && K.FUEL.PHASE && K.FUEL.PHASE.airborne > 0 &&
+  K.FUEL.PHASE.holding > 0 && K.FUEL.PHASE.approach > 0 &&
+  K.FUEL.CLIMB > 1 && K.FUEL.TRANSIT > 1 && K.FUEL.LOW_GAIN > 1 &&
+  K.FUEL.LOW > 0 && K.FUEL.BINGO > K.FUEL.LOW);
+check('进近比等待更费油', K.FUEL.PHASE.approach > K.FUEL.PHASE.holding);
+check('空中警戒比等待更费油', K.FUEL.PHASE.airborne > K.FUEL.PHASE.holding);
+check('滑跑几乎不烧油', K.FUEL.PHASE.rollout < K.FUEL.PHASE.holding / 2);
+
+/* 同样的油、同样的时间，airborne / holding / approach 三档要拉开差距 */
+(function () {
+  function burnAfter(state, sec) {
+    const w = new K.World(L2);
+    const a = w.aircraftById('v1');
+    a.state = state; a.fuel = 80; a.launchedAt = null;
+    for (let i = 0; i < sec * 10; i++) w.step(0.1);
+    return 80 - w.aircraftById('v1').fuel;
+  }
+  function rateOf(state) {
+    const w = new K.World(L2);
+    const a = w.aircraftById('v1');
+    a.state = state; a.fuel = 80; a.launchedAt = null; a.transit = 0;
+    return w.fuelRate(a);
+  }
+  const bHold = burnAfter('holding', 20);
+  const bAir = burnAfter('airborne', 20);
+  check('20 秒空中真的掉油', bHold > 1, bHold.toFixed(1));
+  check('空中警戒比等待掉得多', bAir > bHold * 1.2, bAir.toFixed(1) + ' vs ' + bHold.toFixed(1));
+  /* 进近那一段只持续 14 秒就落地了，直接读速率更准 */
+  check('进近掉油最快', rateOf('approach') > rateOf('airborne'),
+    rateOf('approach').toFixed(2) + ' vs ' + rateOf('airborne').toFixed(2));
+})();
+
+/* 爬升段：弹射后头 15 秒是加力，之后回落到巡航 */
+(function () {
+  const w = new K.World(L2);
+  const a = w.aircraftById('v1');
+  a.state = 'airborne'; a.fuel = 100; a.launchedAt = w.t;
+  const climb = w.fuelRate(a);
+  const w2b = new K.World(L2);
+  const b = w2b.aircraftById('v2');
+  b.state = 'airborne'; b.fuel = 100; b.launchedAt = null;
+  const cruise = w2b.fuelRate(b);
+  check('爬升段比巡航费油', climb > cruise * 1.5, climb.toFixed(2) + ' vs ' + cruise.toFixed(2));
+})();
+
+/* 低油再加一档：越接近见底掉得越快，曲线不是直线 */
+(function () {
+  const w = new K.World(L2);
+  const a = w.aircraftById('v1');
+  a.state = 'holding';
+  a.fuel = 80; const hi = w.fuelRate(a);
+  a.fuel = 20; const lo = w.fuelRate(a);
+  check('低于阈值后油耗上涨', lo > hi, lo.toFixed(2) + ' vs ' + hi.toFixed(2));
+})();
+
+/* 转场开加力：跨扇区的路上比盘旋更费 */
+(function () {
+  require(path.join(root, 'data/level8.js'));
+  const w = new K.World(global.LEVEL8);
+  const a = w.aircraft.find(x => x.state === 'holding') || w.aircraft[0];
+  a.state = 'holding'; a.fuel = 80; a.transit = 0;
+  const idle = w.fuelRate(a);
+  a.transit = 3;
+  check('转场比盘旋更费油', w.fuelRate(a) > idle, w.fuelRate(a).toFixed(2) + ' vs ' + idle.toFixed(2));
+})();
+
+/* 两档油量告警各只报一次 */
+(function () {
+  const w = new K.World(L2);
+  const a = w.aircraftById('v1');
+  a.state = 'airborne'; a.fuel = 40; a.launchedAt = null;
+  let n = 0;
+  for (let i = 0; i < 400; i++) {
+    w.step(0.1);
+    const ev = w.takeEvents();
+    n += ev.filter(e => /返航油量|燃油仅剩/.test(e.msg)).length;
+  }
+  check('油量告警只报一次', n === 2, '共 ' + n + ' 条');
+})();
+
+/* 加满后告警档位要归零：循环关同一架飞两趟，第二趟该报还得报 */
+(function () {
+  const w = new K.World(L2);
+  const a = w.aircraftById('v1');
+  a.state = 'airborne'; a.fuel = 30; a.launchedAt = null;
+  for (let i = 0; i < 40; i++) w.step(0.1);
+  const warned = a.fuelWarn;
+  a.state = 'fueling'; a.timer = 0.1;
+  for (let i = 0; i < 3; i++) w.step(0.1);
+  check('加满后告警档位归零', warned > 0 && a.fuelWarn === 0,
+    'warned=' + warned + ' now=' + a.fuelWarn);
+})();
 
 /* 全回收通关 */
 const w5 = new K.World(L2);
@@ -2449,6 +2545,18 @@ check('返航落点落在着舰区', (() => {
   while (ac.state !== 'landed' && g++ < 30 * 120) w.step(1 / 30);
   return ac.state === 'landed' && ac.node === 'LZ' && w.recovered === 1;
 })());
+
+/* ------------------------------------------------------------ 油耗曲线的关卡基准
+ * 关卡对象要等各关都 require 完才能比，所以这几条放在最后。
+ * 基准值按「本关真正在考什么」定：收放与空战类压紧，波次与损管类放松。 */
+check('回收/交替/空战/循环关基础油耗不低于 0.22',
+  L2.rules.fuelBurn >= 0.22 && L3.rules.fuelBurn >= 0.22 &&
+  L8.rules.fuelBurn >= 0.22 && L9.rules.fuelBurn >= 0.22);
+check('波次/损管关基础油耗压在 0.20 以内',
+  L5.rules.fuelBurn <= 0.20 && L6.rules.fuelBurn <= 0.20 && L7.rules.fuelBurn <= 0.20);
+check('夜间关更费油', L4.rules.fuelBurn > L2.rules.fuelBurn);
+check('第一关：满油续航能撑过时限',
+  LV.rules.fuelBurn > 0 && 100 / LV.rules.fuelBurn >= LV.timeLimit);
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 if (fail) {

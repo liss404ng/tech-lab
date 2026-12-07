@@ -734,14 +734,34 @@ span[hidden] { display: none; }
   font-family: var(--mono); font-size: 12px; color: var(--ink-3);
 }
 .bar-row b { color: var(--ink); text-align: right; font-weight: 600; }
-.bar { height: 9px; background: #16232a; border: 1px solid var(--line-2); }
+.bar { height: 9px; background: #16232a; border: 1px solid var(--line-2); position: relative; }
 .bar i { display: block; height: 100%; width: 15%; background: var(--amber); }
+/* 返航油量刻度：一条竖线钉在 35% 处。油条本身只说明「还剩多少」，
+   而这一条说明「到这儿就该安排回收了」——两者不是一个问题。
+   做成绝对定位而不是另起一格，是为了不改变 40 / 1fr / 46 那三列 —
+   右栏只有 352 px，任何一格变宽都会把百分比挤成换行。 */
+.fuel-mark {
+  position: absolute; top: -1px; bottom: -1px; width: 1px;
+  background: var(--red); opacity: .55; pointer-events: none;
+}
 .ord { display: flex; gap: 4px; height: 9px; align-items: center; }
 .ord u {
   display: block; width: 16px; height: 6px;
   background: #322c1d; border: 1px solid #6a5a38; text-decoration: none;
 }
 .ord u.on { background: var(--amber); border-color: var(--amber-2); }
+/* 选中卡的油耗副行：只在空中出现，等宽小字。
+   为什么单独一行而不是塞进状态句：状态句答「它现在在干什么」，
+   这一行答「它还能干多久」——两件事分开写，扫一眼拿到两个答案。
+   为什么写「还能撑 N 秒」而不是再画一条曲线：油条是存量，
+   玩家真正缺的是把存量换算成时间的那个除法。 */
+.sel-fuel-sub {
+  margin-top: 5px; font-family: var(--mono); font-size: 11px;
+  letter-spacing: .02em; color: var(--ink-3); line-height: 1.45;
+}
+.sel-fuel-sub b { color: var(--amber); font-weight: 600; }
+.sel-fuel-sub.bad { color: #e08b7e; }
+.sel-fuel-sub.bad b { color: var(--red); }
 /* 三个一列：右栏在 800px 高的窗口里要被塞进遥测 + 选中卡 + 报警，
    两列会把「放飞」推到折叠线以下，三列刚好少一行 */
 .sel-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-top: 9px; }

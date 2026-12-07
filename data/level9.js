@@ -62,7 +62,7 @@ window.LEVEL9 = {
     rolloutTime: 6,
     wireResetTime: 8,
     waveOffTime: 18,
-    fuelBurn: 0.22,
+    fuelBurn: 0.24,
 
     /* 蒸汽弹射器要蓄压，一次只能弹一架 */
     singleLaunch: true,

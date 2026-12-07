@@ -11,6 +11,11 @@
   var VERSION = '1.0';
   var BUILD = '2026-12-07';
 
+  /* 油耗系数只在 js/carrier.js 里定义一份（FUEL_PHASE 那组常量）。
+   * 界面要画返航油量刻度、要算「还能撑几秒」，都用内核露出来的这一份——
+   * 在 app.js 里再抄一套的后果是调曲线时读数不跟着动，而且没人会发现。 */
+  var FUEL = K.FUEL;
+
   var G = {
     el: {},
     world: null,
@@ -177,6 +182,7 @@
     'runs-list', 'runs-empty', 'btn-runs-clear', 'tel-launched', 'tel-ready', 'tel-deck',
     'tel-time', 'tel-incidents', 'tel-servicing', 'deck-state', 'instr-bars', 'instr-cap',
     'sel-tag', 'sel-empty', 'sel-card', 'sel-ops', 'sel-name', 'sel-type', 'sel-state', 'sel-fuel-bar',
+    'sel-fuel-tick', 'sel-fuel-sub',
     'sel-fuel', 'sel-ord', 'sel-ord-n', 'sel-hint', 'act-fuel', 'act-arm', 'act-cat1',
     'act-cat2', 'act-cat3', 'act-launch', 'act-elev', 'act-approach', 'act-recall',
     'act-waveoff',
@@ -2044,6 +2050,49 @@
     else btn.removeAttribute('hidden');
   }
 
+  /* 选中卡的油耗副行。
+   * 显示三个数：当前消耗率、照这个速度还能撑多久、当前处于哪一档油门。
+   * 为什么把「还能撑多久」做成主角：油条只说明存量，
+   * 而玩家真正要做的决定是「现在叫它回来，还是让它再飞一趟」——
+   * 那个决定靠的是时间，不是百分比。
+   * 分母用内核的 fuelRate() 而不是自己乘系数：爬升加力、转场加力、
+   * 低油加浓三档都在那个函数里，抄到这儿迟早会跟内核走散。 */
+  function fuelNote(ac) {
+    var flying = ac.state === 'airborne' || ac.state === 'holding' ||
+      ac.state === 'approach';
+    if (!flying) return null;
+    var rate = G.world.fuelRate(ac);
+    if (!(rate > 0)) return null;
+    var left = ac.fuel / rate;
+    var tag = '巡航';
+    if (ac.state === 'airborne' && ac.launchedAt != null &&
+        (G.world.t - ac.launchedAt) < FUEL.CLIMB_TIME) tag = '爬升';
+    else if (ac.transit > 0) tag = '转场';
+    else if (ac.state === 'approach') tag = '进近';
+    else if (ac.state === 'holding') tag = '待机';
+    return {
+      rate: rate,
+      left: left,
+      tag: tag,
+      bingo: ac.fuel < FUEL.BINGO,
+      critical: ac.fuel < FUEL.LOW
+    };
+  }
+
+  function syncFuelNote(ac) {
+    var box = G.el.sel_fuel_sub;
+    if (!box) return;
+    var note = fuelNote(ac);
+    if (!note) { box.hidden = true; return; }
+    box.hidden = false;
+    box.className = 'sel-fuel-sub' + (note.critical ? ' bad' : '');
+    var txt = note.tag + ' <b>' + note.rate.toFixed(2) + '%/s</b> · 还能撑 <b>' +
+      Math.floor(note.left) + ' 秒</b>';
+    if (note.critical) txt += ' · 低于返航油量';
+    else if (note.bingo) txt += ' · 已过返航油量';
+    box.innerHTML = txt;
+  }
+
   function syncSelected() {
     var el = G.el, ac = G.sel;
     if (!ac) {
@@ -2074,6 +2123,9 @@
     el.sel_fuel.textContent = Math.round(ac.fuel) + '%';
     el.sel_fuel_bar.style.width = Math.max(0, Math.min(100, ac.fuel)) + '%';
     el.sel_fuel_bar.style.background = ac.fuel >= 100 ? '#85c98d' : '#e9b64f';
+    /* 返航油量刻度钉在 35%：油条答「还剩多少」，这条线答「到这儿该回收了」 */
+    el.sel_fuel_tick.style.left = FUEL.BINGO + '%';
+    syncFuelNote(ac);
 
     /* 挂弹槽：预警机不挂弹，这一栏对它是「设备自检」——
      * 硬画两枚导弹会让学生以为它也能打。所以按机型换一套渲染。 */
@@ -2411,7 +2463,10 @@
       row.children[1].textContent = st;
       var bar = row.children[2].firstChild;
       bar.style.width = Math.round(clamp(ac.fuel, 0, 100)) + '%';
-      bar.className = ac.fuel < 25 ? 'crit' : (ac.fuel < 60 ? 'low' : '');
+      /* 变红的那一刻要和「该安排回收」对齐：过返航油量就红。
+       * 原来按 25% 变红，比内核的告警晚 10 个点——条子还是黄的，
+       * 日志里已经在喊「优先让它进场」，两处说法打架。 */
+      bar.className = ac.fuel <= FUEL.BINGO ? 'crit' : (ac.fuel < 60 ? 'low' : '');
     }
   }
   /* ------------------------------------------------------------ 结束 */

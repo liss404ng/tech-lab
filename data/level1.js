@@ -37,7 +37,7 @@ window.LEVEL1 = {
     approachTime: 14,
     rolloutTime: 6,
     wireResetTime: 8,
-    fuelBurn: 0.12
+    fuelBurn: 0.20
   },
 
   /* 斜角甲板着舰区（与第二关同一套几何）：只为了能接回落单的飞机，

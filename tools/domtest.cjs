@@ -80,6 +80,10 @@ ck('选中卡展开', $('sel-card').hidden === false);
 ck('选中名为 游隼 01', $('sel-name').textContent === '游隼 01');
 ck('选中油量 15%', $('sel-fuel').textContent === '15%');
 
+/* 油耗读数副行：只在空中出现，甲板上必须是隐藏的 */
+ck('甲板上不显示油耗副行', $('sel-fuel-sub').hidden === true);
+ck('油条上有返航刻度', $('sel-fuel-tick').style.left === '35%');
+
 /* ------------------------------------------------------------ 加油 */
 $('act-fuel').fire('click');
 ck('下令加油后滑行', APP.G.sel.state === 'taxi');
@@ -220,6 +224,11 @@ ck('空中飞机标签', $('sel-tag').textContent === '空中');
 ck('进场按钮可见', $('act-approach').hidden === false);
 ck('复飞按钮可见', $('act-waveoff').hidden === false);
 ck('出动按钮隐藏（弹射位 1）', $('act-cat1').hidden === true);
+
+/* 空中选中卡的油耗读数：副行出来且写着速率与剩余秒数 */
+ck('空中显示油耗副行', $('sel-fuel-sub').hidden === false);
+ck('油耗副行写着百分比速率', /\d+\.\d+%\/s/.test($('sel-fuel-sub').textContent));
+ck('油耗副行写着剩余秒数', /还能撑/.test($('sel-fuel-sub').textContent));
 
 /* 着舰区被占：进场被拒 */
 $('act-approach').fire('click');

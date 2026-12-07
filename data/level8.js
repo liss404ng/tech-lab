@@ -69,7 +69,7 @@ window.LEVEL8 = {
     approachTime: 14,
     rolloutTime: 6,
     wireResetTime: 8,
-    fuelBurn: 0.22
+    fuelBurn: 0.26
   },
 
   /* 着舰几何：与第二关同一套斜角甲板。
