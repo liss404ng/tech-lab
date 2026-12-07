@@ -1066,13 +1066,15 @@ span[hidden] { display: none; }
 }
 .help-keys { margin: 0; padding-left: 20px; color: var(--ink-2); font-size: 13.5px; line-height: 1.85; }
 .help-keys b { color: var(--ink); }
-/* 帮助弹窗底部的版本脚注：弱一级、等宽、贴右上，
-   跟正文之间留一道虚线，念完操作说明才轮到它。 */
+/* 帮助弹窗标题行里的版本号：贴在「操作说明」后面，弱一级、等宽、不换行。
+   为什么不做成卡片底部的页脚——卡片 max-height 84vh 且 overflow:auto，
+   内容一长就滚，页脚当场滚出视野；玩家要报「我这边出问题」时，
+   唯一能念出来的那行字反而看不见。放在标题行里就永远在。 */
 .help-ver {
-  margin-top: 12px; padding-top: 8px;
-  border-top: 1px dashed var(--line-2);
-  font-family: var(--mono); font-size: 11px; letter-spacing: .06em;
-  color: var(--ink-3); text-align: right;
+  margin-left: 10px;
+  font-family: var(--mono); font-size: 10.5px; letter-spacing: .04em;
+  font-weight: 400; text-transform: none;
+  color: var(--ink-3); white-space: nowrap;
 }
 
 /* ---------- 自适应 ---------- */

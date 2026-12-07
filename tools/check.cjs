@@ -67,7 +67,7 @@ check('帮助弹窗有版本脚注 #help-ver', html.indexOf('id="help-ver"') >= 
 check('版本角标是空壳（不写死文字）',
   /<span class="brand-ver" id="brand-ver"><\/span>/.test(html));
 check('帮助脚注是空壳（不写死文字）',
-  /<div class="help-ver" id="help-ver"><\/div>/.test(html));
+  /<span class="help-ver" id="help-ver"><\/span>/.test(html));
 check('HTML 里没有手写版本数字', !/\bv\d+\.\d+\b/.test(html) && !/版本\s*\d+\.\d+/.test(html));
 check('顶栏角标挂的是 .brand 里', (function () {
   const b = html.indexOf('class="brand"');
@@ -75,10 +75,14 @@ check('顶栏角标挂的是 .brand 里', (function () {
   const m = html.indexOf('class="mission"');
   return b >= 0 && v > b && v < m;
 })());
-check('帮助脚注在 .help-card 内、</ul> 之后', (function () {
+/* 版本号必须待在帮助弹窗的标题行里，不能做卡片底部的页脚：
+   卡片 max-height:84vh + overflow:auto，放底部就会随内容滚出视野。 */
+check('帮助版本号在 .help-card 的标题行内', (function () {
   const card = html.indexOf('class="help-card"');
-  const ul = html.lastIndexOf('</ul>', html.indexOf('id="help-ver"'));
-  return card >= 0 && ul > card && html.indexOf('id="help-ver"') > ul;
+  const v = html.indexOf('id="help-ver"');
+  const ul = html.indexOf('<ul class="help-keys"');
+  const btn = html.indexOf('id="btn-help-close"');
+  return card >= 0 && v > card && ul > 0 && v < ul && v < btn;
 })());
 check('CSS 有 .brand-ver 样式', css.indexOf('.brand-ver') >= 0);
 check('CSS 有 .help-ver 样式', css.indexOf('.help-ver') >= 0);
