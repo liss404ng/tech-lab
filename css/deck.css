@@ -296,20 +296,75 @@ h1 { font-size: 24px; margin: 3px 0 3px; letter-spacing: .01em; color: var(--ink
 #panel-brief {
   flex: 1 1 auto;
   min-width: 0;
+  position: relative;
+  isolation: isolate;
   display: flex; flex-direction: column; gap: 0;
-  padding: 4px 10px 5px;
+  padding: 6px 12px 7px;
   overflow: hidden;
+  /* 底栏这块是「读的」地方：背景与要点都是整段文字，投影上 13.5 px
+     才够看清。字一大就不该再伪装成仪表——索性做成一块老式荧光屏：
+     黑底、绿字、泛光、屏框。数字与状态仍在别的面板上。
+     自检禁止任何渐变（「无渐」那条），所以暗角、屏框、扫描线一律不用
+     渐变画：只靠纯色底 + 多层 inset 阴影 + text-shadow 泛光。 */
+  --crt: #8ff0b4;
+  --crt-dim: rgba(143, 240, 180, .58);
+  color: var(--crt);
+  font-family: var(--mono);
+  background: #06100a;
+  border: 1px solid rgba(143, 240, 180, .3);
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, .95),
+    inset 0 0 0 4px #030705,
+    inset 0 0 34px rgba(0, 0, 0, .8),
+    inset 0 0 22px rgba(143, 240, 180, .06);
 }
-#panel-brief .panel-head { padding-bottom: 3px; margin-bottom: 4px; }
+/* 屏内框：一层 1 px 的暗绿线，压在 3 px 黑边上，像显像管的玻璃边。
+   比扫描线克制，但同样能让人一眼读出「这是个屏幕」。 */
+#panel-brief::after {
+  content: '';
+  position: absolute; inset: 4px; z-index: 2;
+  pointer-events: none;
+  border: 1px solid rgba(143, 240, 180, .1);
+}
+#panel-brief .panel-head {
+  position: relative; z-index: 3;
+  padding-bottom: 4px; margin-bottom: 5px;
+  color: var(--crt);
+  font-size: 10.5px; letter-spacing: .22em;
+  border-bottom: 1px solid rgba(143, 240, 180, .24);
+  text-shadow: 0 0 9px rgba(143, 240, 180, .45);
+}
+#panel-brief #brief-tag {
+  color: #060d09; background: var(--crt);
+  padding: 1px 6px; border-radius: 2px;
+  letter-spacing: .14em; text-shadow: none;
+}
 #panel-brief .brief-desc {
   flex: 0 1 auto; min-height: 0; overflow: hidden;
-  margin: 0; font-size: 11.5px; line-height: 1.42; color: var(--ink-2);
+  margin: 0; font-size: 15.5px; line-height: 1.62;
+  color: var(--crt);
+  text-shadow: 0 0 8px rgba(143, 240, 180, .26);
+}
+/* 屏尾那截光标：荧光屏最便宜的识别符号，也顺便给这段话说个句号。
+   只闪这一格，整屏不动——整屏泛光会晃眼。 */
+#panel-brief .brief-desc::after {
+  content: '▌';
+  margin-left: 2px;
+  animation: crt-care 1.15s steps(1, end) infinite;
+}
+@keyframes crt-care {
+  0%, 55% { opacity: 1; }
+  56%, 100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #panel-brief .brief-desc::after { animation: none; }
 }
 /* 两栏并排：「想一想」搬进雷达面板之后，这里只剩背景与要点。
    两栏各 240 px 上下，比原来三栏（228/200/280）每栏都宽一点。 */
 .brief-cols {
+  position: relative; z-index: 3;
   flex: 1 1 auto; min-height: 0;
-  display: grid; grid-template-columns: 1fr 0.92fr; gap: 0 14px;
+  display: grid; grid-template-columns: 1fr 0.92fr; gap: 0 18px;
   align-items: stretch;
 }
 /* 每栏做成竖向 flex：标题钉住，正文吃余高，不会把整条底栏顶高。 */
@@ -320,8 +375,16 @@ h1 { font-size: 24px; margin: 3px 0 3px; letter-spacing: .01em; color: var(--ink
 .brief-col > p { flex: 0 1 auto; min-height: 0; overflow: hidden; }
 /* 「想一想」不在简报里了（搬去雷达面板右侧），剩下的样式只服务
    右上那条「看答案」按钮与两段正文——它们仍活在 .quiz-col 里。 */
-.brief-col .panel-sub { margin: 0 0 2px; flex: 0 0 auto; font-size: 9.5px; }
-.brief-col .teach, .brief-col .quiz { font-size: 11.5px; line-height: 1.42; }
+#panel-brief .brief-col .panel-sub {
+  margin: 0 0 3px; flex: 0 0 auto;
+  font-size: 10px; letter-spacing: .18em;
+  color: var(--crt-dim); text-shadow: none;
+}
+#panel-brief .brief-col .teach {
+  font-size: 15.5px; line-height: 1.62;
+  color: var(--crt);
+  text-shadow: 0 0 8px rgba(143, 240, 180, .26);
+}
 
 /* ---------- 雷达面板右侧：想一想 ----------
    圆盘是正方比锁死的，面板宽度早就不是瓶颈：读数栏固定 182 px，
@@ -1173,13 +1236,12 @@ span[hidden] { display: none; }
   .brand-sub { display: none; }
   .fps { display: none; }
   .brief-desc, .teach, .quiz { font-size: 13px; }
-  /* 简报在底栏三栏并排，这一档底栏只剩 500 px 出头，比 1280 档又少百来像素。
-     正文不再放到 13 px（那是简报还在左栏单列时的尺寸），跟着基线留 11.5 px，
-     三栏才排得开。上面那条 13 px 仍留着给别处引用 .teach/.quiz 的版面。 */
+  /* 简报在底栏两栏并排，这一档底栏只剩 500 px 出头。正文从 13.5 退到
+     12.5（不是 11.5）——CRT 屏的字要够大才有意义，缩到 11.5 就等于白改。
+     文案这一版已经砍到原来的一半，12.5 px 仍然装得下。 */
   #panel-brief .brief-desc,
-  #panel-brief .teach,
-  #panel-brief .quiz,
-  #panel-brief .answer { font-size: 11.5px; line-height: 1.42; }
+  #panel-brief .brief-col .teach { font-size: 12.5px; line-height: 1.5; }
+  #panel-brief .brief-col .panel-sub { font-size: 9.5px; }
   .task-steps li { font-size: 13px; }
   .tel-grid { grid-template-columns: repeat(4, 1fr); gap: 5px; }
   .tel-cell { padding: 5px 5px; gap: 2px; }
