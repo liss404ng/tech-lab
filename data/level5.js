@@ -36,6 +36,13 @@ window.LEVEL5 = {
 
   /* 不写 fuelTime / armTime / taxiSpeed：这三项交给机型规格去决定。
    * 前四关把它们写死成战斗机的数值，所以那四关的节奏完全不变。 */
+  drama: [
+    { t: 0, who: '塔台', text: '今天有重家伙，一号位才收得下。' },
+    { t: 30, who: '甲板值更', text: '停机先折翼，别横在通道上。' },
+    { t: 190, who: '塔台', text: '窗口开了，轻的先走。' },
+    { t: 330, who: '舰桥', text: '重的还在等，油和弹都备齐了没有。' }
+  ],
+
   rules: {
     elevatorTime: 14,
     launchTime: 4,

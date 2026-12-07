@@ -36,6 +36,13 @@ window.LEVEL7 = {
     }
   },
 
+  drama: [
+    { t: 0, who: '塔台', text: '今天要凑两个包，不是一个集合。' },
+    { t: 45, who: '舰桥', text: '哨兵先走，把对面的眼睛蒙上。' },
+    { t: 175, who: '塔台', text: '第二波，两架重的，只能一号位。' },
+    { t: 265, who: '甲板值更', text: '游隼不在包里，别弹错了。' }
+  ],
+
   rules: {
     elevatorTime: 14,
     launchTime: 4,

@@ -318,12 +318,20 @@
              必然要滚动，并排之后每栏各自折行，最长的一栏也压得进一屏。 -->
         <div class="brief-col" id="brief-col-desc">
           <div class="panel-sub">任务背景</div>
-          <p id="brief-desc" class="brief-desc">拂晓前，四架 FA-08「游隼」需要完成加油、挂弹并弹射升空。甲板空间有限，弹射器尾流会吹翻后方的飞机。</p>
+          <p id="brief-desc" class="brief-desc">拂晓，四架「游隼」要加油、挂弹、弹射。甲板窄，弹射尾流会吹翻后方的飞机。</p>
         </div>
         <div class="brief-col">
           <div class="panel-sub">本关要点</div>
-          <p id="task-teach" class="teach">先加油再挂弹，或反过来都行；整备完成后才能弹射。弹射器后方是喷流危险区，放飞前必须清空。</p>
+          <p id="task-teach" class="teach">先加油还是先挂弹都行，整备完才弹得出去。弹射器后方是尾流危险区，放飞前清空。</p>
         </div>
+      </div>
+      <!-- 舰桥通话：每关预设几条，按任务时间逐条放出来，一条只占一行。
+           比把剧情写进任务背景强——背景是「这一局要做什么」，翻完就不再看；
+           通话是「现在正在发生什么」，它得跟着时间走。 -->
+      <div class="drama" id="brief-drama" hidden>
+        <span class="drama-k" id="drama-who">舰桥</span>
+        <span class="drama-t" id="drama-line">—</span>
+        <span class="drama-n" id="drama-count">0 / 0</span>
       </div>
     </section>
 

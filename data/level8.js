@@ -51,6 +51,13 @@ window.LEVEL8 = {
     }
   },
 
+  drama: [
+    { t: 0, who: '塔台', text: '雷达上有东西，方向还没定。' },
+    { t: 22, who: '舰桥', text: '先把哨兵放上去，不然我们是瞎着打。' },
+    { t: 78, who: '塔台', text: '第一批进来了，二号扇区。' },
+    { t: 150, who: '舰桥', text: '两个方向同时来，一架换不过来。' }
+  ],
+
   rules: {
     elevatorTime: 14,
     launchTime: 4,

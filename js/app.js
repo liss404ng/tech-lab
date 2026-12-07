@@ -146,6 +146,48 @@
     return lv.quiz || (lv.brief && lv.brief.quiz) || { q: '', a: '' };
   }
 
+  /* 舰桥通话：每关预设一串剧情 beats，{ t, who, text }，按任务时间逐条放。
+   * 只显示最新一条——剧情要跟着「现在」走，翻旧账是日志的事了；
+   * 但也别一次全放出来：开局就把五句话摊在屏上，等于没有剧情。 */
+  function dramaBeats() {
+    var raw = (G.level && G.level.drama) || [];
+    return raw.slice().sort(function (a, b) { return (a.t || 0) - (b.t || 0); });
+  }
+  function resetDrama() {
+    var el = G.el;
+    G.dramaList = dramaBeats();
+    G.dramaBeat = 0;
+    if (!el) return;
+    if (el.brief_drama) el.brief_drama.hidden = G.dramaList.length === 0;
+    if (el.drama_who) el.drama_who.textContent = '舰桥';
+    if (el.drama_line) {
+      el.drama_line.textContent = G.dramaList.length ? '…' : '';
+      el.drama_line.classList.remove('hit');
+    }
+    if (el.drama_count) el.drama_count.textContent = '0 / ' + G.dramaList.length;
+  }
+  function stepDrama(t) {
+    var el = G.el, L = G.dramaList;
+    if (!el || !L || !L.length) return;
+    var last = null;
+    /* while 而不是 if：掉帧或倍速播时可能有两条同时到期，
+     * 一次只放一条会让剧情越落越远。 */
+    while (G.dramaBeat < L.length && t + 1e-6 >= (L[G.dramaBeat].t || 0)) {
+      last = L[G.dramaBeat];
+      G.dramaBeat++;
+    }
+    if (!last) return;
+    if (el.drama_who) el.drama_who.textContent = last.who || '舰桥';
+    if (el.drama_line) {
+      el.drama_line.textContent = last.text;
+      /* 重新触发一次动画：同一条 class 反复加是不动的 */
+      el.drama_line.classList.remove('hit');
+      void el.drama_line.offsetWidth;
+      el.drama_line.classList.add('hit');
+    }
+    if (el.drama_count) el.drama_count.textContent = G.dramaBeat + ' / ' + L.length;
+  }
+
   /* 停机位是否被占：位上停着飞机、或正有飞机滑进来，编号牌就让位给呼号牌。
    * 判据取内核的三个事实（node / to / orderDest），不另外记一份状态——
    * 画布和内核各记一份迟早会错开。 */
@@ -194,6 +236,7 @@
     'task-subtitle', 'brief-diff', 'brief-min', 'brief-deck', 'brief-desc', 'task-steps',
     'task-goal-hint', 'task-teach', 'task-quiz', 'btn-answer', 'task-answer', 'runs-count',
     'brief-tag', 'quiz-col',
+    'brief-drama', 'drama-who', 'drama-line', 'drama-count',
     'squad-overlay', 'squad-list', 'squad-note', 'btn-squad-start',
     'runs-list', 'runs-empty', 'btn-runs-clear', 'tel-launched', 'tel-ready', 'tel-deck',
     'tel-time', 'tel-incidents', 'tel-servicing', 'deck-state', 'instr-bars', 'instr-cap',
@@ -992,6 +1035,7 @@
     el.quiz_col.hidden = !quizOf().q;
     el.task_answer.hidden = true;
     el.task_answer.textContent = '';
+    resetDrama();
     el.overlay.hidden = true;
     el.help.hidden = true;
     el.toast.classList.remove('show');
@@ -1353,6 +1397,7 @@
     if (el.quiz_col) el.quiz_col.hidden = !(level.quiz && level.quiz.q);
     el.task_answer.hidden = true;
     el.task_answer.textContent = '';
+    resetDrama();
 
     el.tel_title.textContent = air ? '空情遥测' : (fire ? '损管遥测' : (wave ? '波次遥测' : (mixed ? '放收遥测' : (recover ? '回收遥测' : '甲板遥测'))));
     el.tel_launched_k.textContent = recover ? '已回收' : '已放飞';
@@ -1517,6 +1562,8 @@
     }
     el.deck_state.textContent = snap.over ? (snap.won ? '完成' : '失败')
     : (snap.incidents > 0 ? '注意' : '正常');
+
+    stepDrama(snap.t);
 
     /* 单元格状态：只有真正需要注意的格子才变色，避免整屏都在报警 */
     setCellState('cell_launched', snap.over && !snap.won ? 'bad' : '');

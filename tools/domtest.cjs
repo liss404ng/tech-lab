@@ -194,6 +194,28 @@ ck('结算用时', $('ov-used').textContent === '03:46');
 $('btn-close-ov').fire('click');
 ck('关闭结算', $('overlay').hidden === true);
 
+/* ------------------------------------------------------------ 舰桥通话 */
+/* 剧情是「按任务时间逐条放」的，所以测法只有一种：把世界往前推，
+ * 看屏上那句话有没有跟着换。只验 DOM 里存不存在，测不出「永远停在第一句」。
+ * 第 0 秒那条是开场白，切关后立即就该在屏上，所以起点是 1 / 4 而不是 0 / 4。 */
+APP.setLevel('c01');
+ck('通话位可见', $('brief-drama').hidden === false);
+ck('开场白已放', $('drama-count').textContent === '1 / 4' &&
+  $('drama-line').textContent.indexOf('天刚亮') >= 0);
+ck('开场说话人', $('drama-who').textContent === '塔台');
+step(20);
+ck('第 14 秒那条跟上', $('drama-line').textContent.indexOf('一号位') >= 0);
+ck('通话计数 2 / 4', $('drama-count').textContent === '2 / 4');
+ck('说话人跟着换', $('drama-who').textContent === '舰桥');
+step(80);
+ck('第 95 秒那条跟上', $('drama-line').textContent.indexOf('第一架出去了') >= 0);
+ck('通话计数 3 / 4', $('drama-count').textContent === '3 / 4');
+ck('通话带高亮类', $('drama-line').className.indexOf('hit') >= 0);
+/* 换关要重来，否则上一关的台词会跟着下一关跑 */
+APP.setLevel('c01');
+ck('换关重置通话', $('drama-count').textContent === '1 / 4' &&
+  $('drama-line').textContent.indexOf('天刚亮') >= 0);
+
 /* ------------------------------------------------------------ 第二关：回收窗口 */
 doc.fire('keydown', { key: 'Escape', preventDefault() {} });
 APP.setLevel('c02');

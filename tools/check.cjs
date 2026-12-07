@@ -2494,6 +2494,34 @@ check('有着舰几何就带拦阻索时长', ['LEVEL1', 'LEVEL5', 'LEVEL6', 'LE
   global[k].rules.rolloutTime > 0));
 /* 第十一关要在这里之前就载入：下面「十一关顶层都自带返航三件套」要在同一段里数。 */
 require(path.join(root, 'data/level11.js'));
+/* 舰桥通话：每关都要有预设剧情，而且得是「一串」而不是一句。
+ * 时间必须升序、不能超过本关时限（超了永远放不出来，等于白写），
+ * 单条太长会在 13 px 单行里被截断——截断的剧情比没有更难看。 */
+check('每关都有舰桥通话', Array.from({ length: 11 }, (_, i) => 'LEVEL' + (i + 1)).every(k => {
+  const L = global[k];
+  const d = L && L.drama;
+  return Array.isArray(d) && d.length >= 3 && d.every(x => x.text && x.text.length <= 30);
+}));
+check('舰桥通话按时间升序且不超时限', Array.from({ length: 11 }, (_, i) => 'LEVEL' + (i + 1)).every(k => {
+  const L = global[k];
+  const d = L.drama;
+  /* C10 是五幕剧本，顶层 timeLimit 只是第一幕（90 s）；整局时长要按幕累加，
+   * 否则第 150 秒才开口的「甲板中弹」会被判成永远放不出来。 */
+  const total = L.phases
+    ? L.phases.reduce((s, p) => s + (p.timeLimit || 0), 0)
+    : L.timeLimit;
+  for (let j = 0; j < d.length; j++) {
+    if (typeof d[j].t !== 'number' || d[j].t > total) return false;
+    if (j && d[j].t < d[j - 1].t) return false;
+    if (!d[j].who) return false;
+  }
+  return true;
+}));
+check('首页有通话位', /id="brief-drama"/.test(html) && /id="drama-line"/.test(html) &&
+  /id="drama-count"/.test(html));
+check('通话位默认隐藏', /id="brief-drama"[^>]*hidden/.test(html));
+check('主程序接了通话', /function resetDrama/.test(appjs) && /stepDrama\(snap\.t\)/.test(appjs));
+
 /* 九关通用还不够：C10 是五幕剧本，幕里的 rules 是浅合并，
  * 顶层缺了这三个常量，没写 rules 的幕就继承不到——飞机接得住
  * 「进场」命令，ac.timer 却是 undefined，减法出 NaN，永远不下落。
