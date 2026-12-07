@@ -361,7 +361,11 @@
 
 <div id="help" hidden>
   <div class="help-card">
-    <div class="panel-head"><span>操作说明<span class="help-ver" id="help-ver"></span></span><button id="btn-help-close" class="btn small" type="button">关闭</button></div>
+    <div class="panel-head"><span>操作说明</span><button id="btn-help-close" class="btn small" type="button">关闭</button></div>
+    <!-- 版本副行：文字由 js/app.js 的 VERSION 渲染，和顶栏角标同源。
+         放在标题行下面而不是卡片页脚——卡片 max-height:84vh + overflow:auto，
+         页脚会跟着正文滚走；副行贴在卡片顶上，打开就在。 -->
+    <div class="help-ver" id="help-ver"></div>
     <ul class="help-keys">
       <li><b>点击飞机</b> 选中，右侧显示燃油、挂弹和可用指令。</li>
       <li><b>加油 / 挂弹</b> 飞机滑行到加油位 / 挂弹位，到达后自动开始。</li>

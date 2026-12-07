@@ -1066,15 +1066,18 @@ span[hidden] { display: none; }
 }
 .help-keys { margin: 0; padding-left: 20px; color: var(--ink-2); font-size: 13.5px; line-height: 1.85; }
 .help-keys b { color: var(--ink); }
-/* 帮助弹窗标题行里的版本号：贴在「操作说明」后面，弱一级、等宽、不换行。
+/* 帮助弹窗里紧跟标题行的版本副行：弱一级、等宽、单独一行。
    为什么不做成卡片底部的页脚——卡片 max-height 84vh 且 overflow:auto，
-   内容一长就滚，页脚当场滚出视野；玩家要报「我这边出问题」时，
-   唯一能念出来的那行字反而看不见。放在标题行里就永远在。 */
+   22 条操作说明放不下一屏，页脚会跟着正文滚出视野；玩家要报
+   「我这边出问题」时，唯一能念出来的那行字反而看不见。
+   为什么不塞进标题行——这串带构建日期，比「操作说明」长得多，
+   塞进 .panel-head 会挤掉关闭按钮或把标题行撑成两行；
+   让它独占一行，代价只是多 16px 高度，窄屏也照样完整。 */
 .help-ver {
-  margin-left: 10px;
+  margin: -4px 0 10px;
   font-family: var(--mono); font-size: 10.5px; letter-spacing: .04em;
-  font-weight: 400; text-transform: none;
-  color: var(--ink-3); white-space: nowrap;
+  line-height: 1.5; color: var(--ink-3);
+  overflow-wrap: anywhere;
 }
 
 /* ---------- 自适应 ---------- */
