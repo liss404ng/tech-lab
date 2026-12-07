@@ -2492,11 +2492,13 @@ check('九关都有着舰几何', ['LEVEL1', 'LEVEL5', 'LEVEL6', 'LEVEL7', 'LEVE
 check('有着舰几何就带拦阻索时长', ['LEVEL1', 'LEVEL5', 'LEVEL6', 'LEVEL7', 'LEVEL8'].every(k =>
   global[k].rules.wireResetTime > 0 && global[k].rules.approachTime > 0 &&
   global[k].rules.rolloutTime > 0));
+/* 第十一关要在这里之前就载入：下面「十一关顶层都自带返航三件套」要在同一段里数。 */
+require(path.join(root, 'data/level11.js'));
 /* 九关通用还不够：C10 是五幕剧本，幕里的 rules 是浅合并，
  * 顶层缺了这三个常量，没写 rules 的幕就继承不到——飞机接得住
  * 「进场」命令，ac.timer 却是 undefined，减法出 NaN，永远不下落。
  * 所以要求「每一关的顶层」都必须自带，不看幕。 */
-check('十关顶层都自带返航三件套', Array.from({ length: 10 }, (_, i) => 'LEVEL' + (i + 1)).every(k => {
+check('十一关顶层都自带返航三件套', Array.from({ length: 11 }, (_, i) => 'LEVEL' + (i + 1)).every(k => {
   const L = global[k];
   return L && L.rules && L.rules.approachTime > 0 &&
     L.rules.rolloutTime > 0 && L.rules.wireResetTime > 0;
@@ -2544,6 +2546,183 @@ check('返航落点落在着舰区', (() => {
   let g = 0;
   while (ac.state !== 'landed' && g++ < 30 * 120) w.step(1 / 30);
   return ac.state === 'landed' && ac.node === 'LZ' && w.recovered === 1;
+})());
+
+/* ============================================================ 第十一关 C11 自由战役
+ * 这一关的四件事：编队三选一、返航机油量门槛降到 60%、重锤六枚弹、
+ * 以及不断自己长出来的波次。四条都要能从外部验，不能只看数据长得像。 */
+require(path.join(root, 'data/level11.js'));
+const L11 = global.LEVEL11;
+check('第十一关文件存在', exists('data/level11.js'));
+check('第十一关脚本引用', html.indexOf('src="data/level11.js"') >= 0);
+check('第十一关在第十关之后', html.indexOf('src="data/level11.js"') >
+  html.indexOf('src="data/level10.js"'));
+check('下拉有第十一关', /<option value="c11"/.test(html));
+check('第十一关已注册进关卡表', /c11: root\.LEVEL11/.test(appjs) &&
+  /LEVEL11/.test(appjs));
+check('第十一关 id 与名', L11 && L11.id === 'c11' && L11.no === 'C11' && L11.name === '自由战役');
+check('第十一关是战役模式', L11 && L11.mode === 'campaign');
+check('战役关开循环出动', L11 && L11.rules.cyclic === true);
+check('战役关不设时限', L11 && L11.timeLimit >= 9999);
+check('战役关归航近乎不自动', L11 && L11.rules.returnTime >= 300);
+check('战役关三套编队', L11 && L11.squadrons && L11.squadrons.length === 3);
+check('每套编队四架且都有名字标签', L11 && L11.squadrons.every(s =>
+  s.aircraft.length === 4 && s.name && s.tag && s.note &&
+  s.aircraft.every(a => a.typeId && a.callsign && (a.node || a.hangar))));
+check('三套编队机型互不相同', (() => {
+  const sig = L11.squadrons.map(s => s.aircraft.map(a => a.typeId).sort().join(','));
+  return sig[0] !== sig[1] && sig[1] !== sig[2] && sig[0] !== sig[2];
+})());
+check('轻甲那套是三架游隼搭一架哨兵', (() => {
+  const t = L11.squadrons[0].aircraft.map(a => a.typeId).sort().join(',');
+  return t === 'ew08,fa08,fa08,fa08';
+})());
+/* 三套编队都必须有一架预警机：没有中继时雷达只看得见内两环，也不能跨扇区拦，
+   那不是「少一张牌」，是这副牌打不出去。 */
+check('三套编队都带预警机', L11.squadrons.every(s => s.aircraft.some(a => a.typeId === 'ew08')));
+check('重锤那套有两架重锤', L11.squadrons[1].aircraft.filter(a => a.typeId === 'a08').length === 2);
+check('战役配置齐', L11 && L11.campaign && L11.campaign.wavesToWin > 0 &&
+  L11.campaign.maxLeak > 0 && L11.campaign.waveGap > 0 && L11.campaign.firstAt > 0);
+check('战役关的波次由引擎生成', L11 && Array.isArray(L11.air.waves) && L11.air.waves.length === 0);
+check('战役关带甲板雷达几何', L11 && L11.air && L11.air.sectors === 4 && L11.air.rings === 3);
+/* 三套编队的载体不能共用一个数组引用——选了 A 再选 B，A 的油弹会被改掉 */
+check('编队载体各自独立', (() => {
+  const a = L11.squadrons[0].aircraft[0], b = L11.squadrons[1].aircraft[0];
+  return a !== b && a.fuel === 100 && b.fuel === 100;
+})());
+
+/* ------------------------------------------------------------ 三条新规则
+ * 「返航机油量 60% 即可再起飞」这句话必须在 canLaunch 里生效，
+ * 而且不能顺手把第一关的「先加油」这一课废掉——所以两条都要验。 */
+const w11 = new K.World(L11);
+check('战役世界带战役状态', w11.camp && w11.camp.wave === 0 &&
+  w11.camp.wavesToWin === L11.campaign.wavesToWin);
+check('战役的突防上限与空域同一份', w11.air.maxLeak === L11.campaign.maxLeak);
+check('战役世界仍有空域引擎', !!w11.air && w11.air.inbound.length === 0);
+check('战役计分可用', typeof w11.campaignScore() === 'number' && w11.campaignScore() === 0);
+
+check('新机放飞门槛是 100%', w11.launchFuel(w11.aircraft[0]) === 100);
+check('返航机放飞门槛降到 60%', (() => {
+  const ac = w11.aircraft[0];
+  ac.launchedOnce = true;
+  const out = w11.launchFuel(ac);
+  ac.launchedOnce = false;
+  return out === 60;
+})());
+/* 只问「燃油这一道闸」：canLaunch 上还挂着挂弹、折叠、蓄压、尾流几道，
+ * 这里只看返回值里有没有燃油那句话，其余几道成不成立不影响结论。 */
+function fuelMsg(w, ac, fuel, once) {
+  ac.state = 'atCat'; ac.catNode = ac.node;
+  ac.fuel = fuel; ac.launchedOnce = once; ac.ord = 2; ac.folded = false;
+  const r = w.canLaunch(ac);
+  ac.state = 'parked';
+  return r.ok ? '' : (r.msg || '');
+}
+check('返航机 65% 油不算缺油', !/燃油不足/.test(fuelMsg(w11, w11.aircraft[0], 65, true)));
+check('新机 65% 油算缺油', /燃油不足/.test(fuelMsg(w11, w11.aircraft[0], 65, false)));
+check('返航机 55% 油算缺油', /燃油不足/.test(fuelMsg(w11, w11.aircraft[0], 55, true)));
+check('缺油文案报出 60% 门槛', /60%/.test(fuelMsg(w11, w11.aircraft[0], 55, true)));
+
+/* ------------------------------------------------------------ 重锤：六枚弹与续航
+ * 挂 6 枚、单位时间更省油、补给更久——三条是同一笔交易，缺一条就变成白送。 */
+const wa = new K.World(Object.assign({}, L11, { aircraft: L11.squadrons[1].aircraft }));
+const a08s = wa.aircraft.filter(a => a.typeId === 'a08');
+check('重锤编队里找得到两架重锤', a08s.length === 2);
+check('重锤满挂 6 枚', a08s[0].spec.ordCount === 6);
+check('重锤仍需 2 枚才能走', a08s[0].spec.ordNeed === 2);
+check('重锤补给更久', a08s[0].spec.prep.fuel === 14 && a08s[0].spec.prep.arm === 20);
+check('重锤更省油', a08s[0].spec.fuelFactor === 0.72);
+check('游隼没被顺手改掉', wa.aircraft.filter(a => a.typeId === 'fa08')[0].spec.ordCount === 2 &&
+  wa.aircraft.filter(a => a.typeId === 'fa08')[0].spec.fuelFactor === 1);
+/* 省油要真的省在耗油函数上，而不是只写在数据里 */
+check('重锤实时油耗低一档', (() => {
+  const hv = a08s[0], lt = wa.aircraft.filter(a => a.typeId === 'fa08')[0];
+  if (!hv || !lt) return false;
+  hv.state = 'airborne'; lt.state = 'airborne';
+  hv.fuel = lt.fuel = 100;
+  const r1 = wa.fuelRate(hv), r2 = wa.fuelRate(lt);
+  hv.state = lt.state = 'parked';
+  return r1 > 0 && r2 > 0 && r1 < r2 * 0.85;
+})());
+/* 挂弹终值要跟着 ordCount 走：写死 2 的话，重锤永远只会带 2 枚 */
+check('挂弹完成取 ordCount 而不是硬编码 2', /ac\.ord = \(ac\.spec && ac\.spec\.ordCount/.test(kernel));
+
+/* ------------------------------------------------------------ 波次自动长出来 */
+check('到点自动放第一波', (() => {
+  const w = new K.World(L11);
+  const first = L11.campaign.firstAt + 1;
+  for (let i = 0; i < first * 30; i++) w.step(1 / 30);
+  return w.camp.wave >= 1 && w.air.waves.length >= 1 && w.air.waves[0].fired === true;
+})());
+check('波次按间隔累加', (() => {
+  const w = new K.World(L11);
+  const until = L11.campaign.firstAt + L11.campaign.waveGap * 2 + 5;
+  for (let i = 0; i < until * 30; i++) w.step(1 / 30);
+  return w.camp.wave >= 3;
+})());
+check('后续波次会加码', (() => {
+  const w = new K.World(L11);
+  /* 出货的这一关是「每波一架」（growEvery: 0），所以加码这条机制
+   * 得靠注入来验：把间隔改成 3 波、每 3 波加一架，看波次号真的推着架数走。
+   * 另外把上限抬到很高——这一局没人拦，敌机会一路突防。 */
+  w.camp.maxLeak = 9999;
+  w.air.maxLeak = 9999;
+  w.camp.growEvery = 3;
+  w.camp.growBy = 1;
+  const until = L11.campaign.firstAt + L11.campaign.waveGap * 8 + 5;
+  for (let i = 0; i < until * 30; i++) w.step(1 / 30);
+  const counts = w.air.waves.map(x => x.count);
+  return counts.length >= 3 && Math.max.apply(null, counts) > Math.min.apply(null, counts);
+})());
+/* 深层波次的内推环：直接从第 4 波跳到第 5 波验算法，
+ * 不靠跑满一百多秒——那样这一局早因突防超限结束了，测到的是败北而不是爬坡。 */
+check('深波往内环推进', (() => {
+  const w = new K.World(L11);
+  w.camp.wave = L11.campaign.deepFrom - 1;
+  w.camp.nextAt = 0;
+  w.step(1 / 30);
+  const last = w.air.waves[w.air.waves.length - 1];
+  return w.camp.wave === L11.campaign.deepFrom && last && last.ring === L11.air.rings - 2;
+})());
+check('浅波仍从外环出场', (() => {
+  const w = new K.World(L11);
+  w.camp.nextAt = 0;
+  w.step(1 / 30);
+  const last = w.air.waves[w.air.waves.length - 1];
+  return last && last.ring === L11.air.rings - 1;
+})());
+check('战役遥测出现在快照里', (() => {
+  const w = new K.World(L11);
+  for (let i = 0; i < (L11.campaign.firstAt + 2) * 30; i++) w.step(1 / 30);
+  const s = w.snapshot();
+  return s.campaign && s.campaign.wave >= 1 && s.campaign.wavesToWin === L11.campaign.wavesToWin &&
+    typeof s.campaign.score === 'number';
+})());
+
+/* ------------------------------------------------------------ 判胜负 */
+/* 卡内语义是「超过 maxLeak 才算失守」（C08 原样），所以这里多突防一架 */
+check('突防超过上限即败', (() => {
+  const w = new K.World(L11);
+  w.air.leaked = L11.campaign.maxLeak + 1;
+  w.step(1 / 30);
+  return w.over === true && w.won === false;
+})());
+check('打完十二波且空域清空即胜', (() => {
+  const w = new K.World(L11);
+  w.air.waves.forEach(x => { x.fired = true; });
+  w.air.inbound.length = 0;
+  w.camp.wave = L11.campaign.wavesToWin;
+  w.step(1 / 30);
+  return w.over === true && w.won === true;
+})());
+check('没清空就还没赢', (() => {
+  const w = new K.World(L11);
+  w.air.waves.forEach(x => { x.fired = true; });
+  w.camp.wave = L11.campaign.wavesToWin;
+  w.air.inbound.push({ id: 'x', sector: 0, ring: 2, prog: 0, off: 0, state: 'inbound',
+    by: null, timer: 0, revealAt: 0 });
+  w.step(1 / 30);
+  return w.over !== true;
 })());
 
 /* ------------------------------------------------------------ 油耗曲线的关卡基准

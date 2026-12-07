@@ -8,7 +8,7 @@ const root = path.resolve(__dirname, '..');
 const page = H.makePage(path.join(root, 'index.html'));
 const files = ['js/canvas-kit.js', 'js/sim-core.js', 'data/types.js', 'data/level1.js', 'data/level2.js',
   'data/level3.js', 'data/level4.js', 'data/level5.js', 'data/level6.js', 'data/level7.js',
-  'data/level8.js', 'data/level9.js', 'data/level10.js', 'js/carrier.js', 'js/app.js'];
+  'data/level8.js', 'data/level9.js', 'data/level10.js', 'data/level11.js', 'js/carrier.js', 'js/app.js'];
 for (const f of files) H.loadInto(page, f, path.join(root, f));
 
 globalThis.window = page.win;
@@ -1422,6 +1422,67 @@ ck('切回后编队条 4 行', $('hud-air').children.length === 4);
     ck('返航按钮：循环关不出现', $('act-recall').hidden === true);
   }
 })();
+
+/* ============================================================ 第十一关 C11 自由战役 */
+APP.setLevel('c11');
+const W11 = APP.G.world;
+ck('切到第十一关', APP.G.level.id === 'c11');
+ck('第十一关标题', $('task-title').textContent.indexOf('自由战役') >= 0);
+
+/* 一进关就该问编队：这一关没有「默认的牌」 */
+ck('开局弹出编队选择', $('squad-overlay').hidden === false);
+ck('三套编队卡片', $('squad-list').querySelectorAll('.squad-opt').length === 3);
+ck('卡片带编队名', $('squad-list').textContent.indexOf('轻甲') >= 0 &&
+  $('squad-list').textContent.indexOf('重锤主') >= 0 &&
+  $('squad-list').textContent.indexOf('混编') >= 0);
+ck('默认选中第一套', $('squad-list').querySelectorAll('.squad-opt.on').length === 1);
+
+/* 换一套：重锤主是两架重锤 + 一架游隼 + 一架哨兵 */
+/* 卡片用事件委托：点哪张都落到 #squad-list 上的一个监听里。
+   迷你 DOM 不做冒泡，所以这里直接把 target 交给列表那个监听。 */
+const card1 = $('squad-list').querySelectorAll('.squad-opt')[1];
+$('squad-list').fire('click', { type: 'click', target: card1, preventDefault: () => {} });
+ck('点卡片换选中', $('squad-list').querySelectorAll('.squad-opt.on').length === 1 &&
+  $('squad-list').querySelectorAll('.squad-opt')[1].classList.contains('on') === true);
+$('btn-squad-start').fire('click');
+ck('开始后浮层收起', $('squad-overlay').hidden === true);
+ck('换编队后机组跟着换', APP.G.world.aircraft.filter(a => a.typeId === 'a08').length === 2);
+
+const w11 = APP.G.world;
+ck('重锤一开局就带六发', w11.aircraft.filter(a => a.typeId === 'a08').every(a => a.ord === 6));
+ck('战役关表头换成波次', $('tel-launched-k').textContent === '波次' && $('tel-ready-k').textContent === '突防');
+ck('战役关的突防上限来自 campaign', w11.air.maxLeak === 5);
+
+/* 波次自动长出来：跑到首波之后，雷达上该有来向 */
+for (let i = 0; i < 30 * (APP.G.level.campaign.firstAt + 4); i++) w11.step(1 / 30);
+ck('首波到点自动出现', w11.camp.wave >= 1 && w11.air.inbound.length >= 1);
+ck('敌机进了雷达图', APP.G.world.air.inbound.every(e => typeof e.sector === 'number'));
+
+/* 返航机可以直接再弹：飞过一趟、油量 60% 以上不再要求满油 */
+const v11 = w11.aircraft[0];
+v11.state = 'atCat';
+v11.catNode = v11.node;
+v11.launchedOnce = true;
+v11.fuel = 62;
+v11.ord = 6;
+v11.serviced = true;
+ck('返航机 62% 油可以再弹', w11.canLaunch(v11).ok === true,
+  JSON.stringify(w11.canLaunch(v11)));
+v11.fuel = 58;
+ck('跌破 60% 就得先加油', w11.canLaunch(v11).ok === false &&
+  w11.canLaunch(v11).msg.indexOf('燃油不足') >= 0);
+v11.launchedOnce = false;
+v11.fuel = 58;
+ck('新机仍然要满油', w11.canLaunch(v11).ok === false);
+
+/* 突防不封甲板：战役里漏一架只是记分，不是废掉一个弹射器 */
+ck('战役关突防不封死弹射器', (() => {
+  const w = new page.win.CARRIER.World(APP.G.level);
+  w.air.inbound.push({ id: 'x1', sector: 0, ring: 0, prog: 0, off: 0, state: 'inbound', by: null, timer: 0, revealAt: 0 });
+  w.airLeak(w.air.inbound[0]);
+  const blockedNow = w.catsOnline().filter(id => w.byId[id].blocked).length;
+  return blockedNow === 0 && w.air.leaked === 1;
+})());
 
 /* ------------------------------------------------------------ 结果 */
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

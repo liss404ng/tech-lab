@@ -33,6 +33,7 @@
         <option value="c08">C08 空中警戒</option>
         <option value="c09">C09 循环出动</option>
         <option value="c10">C10 毕业考</option>
+        <option value="c11">C11 自由战役</option>
       </select>
       <button id="btn-run" class="btn on" type="button">开始</button>
       <button id="btn-reset" class="btn" type="button">重置</button>
@@ -98,6 +99,23 @@
       </div>
       <div id="scene-wrap">
         <canvas id="scene" aria-label="CV-08 飞行甲板俯视图"></canvas>
+        <!-- 编队选择：只在 C11 自由战役出现，且只在开局/换编队时展开。
+             做成浮层而不是常驻面板，是因为它每个回合只被读一次；
+             常驻一块会从甲板图上再割走一条，而甲板图是这一关最该看的地方。
+             三张卡片的文案全部来自 level11.js 的 squadrons，界面不写死编队。 -->
+        <div id="squad-overlay" class="squad-overlay" hidden>
+          <div class="squad-card-box">
+            <div class="squad-head">
+              <span class="squad-cap">自由战役 · 选择编队</span>
+              <span class="squad-sub">编队只决定手里的牌，不改变波次节奏</span>
+            </div>
+            <div id="squad-list" class="squad-list"></div>
+            <div class="squad-foot">
+              <span id="squad-note" class="squad-note"></span>
+              <button id="btn-squad-start" class="btn on" type="button">以这套编队开始</button>
+            </div>
+          </div>
+        </div>
         <div id="view-label">CV-08 · 第 3 甲板 · 俯视</div>
         <div id="op-hint">点击飞机选择 · 点击站位下达指令</div>
         <!-- 事件日志浮窗：原来是底栏的一整条，1366 下那 104 px 是从画布和
@@ -273,6 +291,18 @@
           <div class="rs-note" id="radar-sweep">点红点选中目标</div>
         </div>
       </div>
+      <!-- 「想一想」从简报的第三栏搬进雷达面板右侧。
+           圆盘是正方比锁死的，面板宽度早就不是瓶颈：读数栏固定 182 px，
+           多出的宽度只能空着（512 px 时实测空 346 px）。把问题接进这块
+           空档，比让它挤在简报里跟另两栏抢 200 px 强——而且位置也对，
+           看到敌机从 2 号扇区进来，右眼下去就是「为什么先放预警机」。
+           节点 id 一个没改，resetWorld / applyPhaseUI 照旧按 id 写入。 -->
+      <div class="quiz-col" id="quiz-col">
+        <div class="panel-sub">想一想</div>
+        <p id="task-quiz" class="quiz">C2 弹射前，为什么要把停在 P4 的飞机挪开？</p>
+        <button id="btn-answer" class="btn small" type="button">看答案</button>
+        <p id="task-answer" class="answer" hidden></p>
+      </div>
     </div>
 
     <!-- 简报正文搬到底栏右侧：左栏在 1366×800 下只有 506 px 高，
@@ -293,12 +323,6 @@
         <div class="brief-col">
           <div class="panel-sub">本关要点</div>
           <p id="task-teach" class="teach">先加油再挂弹，或反过来都行；整备完成后才能弹射。弹射器后方是喷流危险区，放飞前必须清空。</p>
-        </div>
-        <div class="brief-col" id="brief-col-quiz">
-          <div class="panel-sub">想一想</div>
-          <p id="task-quiz" class="quiz">C2 弹射前，为什么要把停在 P4 的飞机挪开？</p>
-          <button id="btn-answer" class="btn small" type="button">看答案</button>
-          <p id="task-answer" class="answer" hidden></p>
         </div>
       </div>
     </section>
@@ -388,6 +412,8 @@
       <li><b>底栏雷达</b> 十关都在。没有空情的关卡叫「甲板雷达」：圆心是本舰，四个扇区、三个距离环，画的是自己甲板以外的那几架（升空、等待航线、进近、滑跑），敌机那几格写「—」。第八关变成「空情显示器」：敌机每 20 秒往内推一环，推到圆心就是突防——弹射器会被封锁。点雷达上的敌机光点即可选中，再点「拦截」。</li>
       <li><b>返航</b> 飞出去的飞机选中后按「返航」，它脱离编队回到空中等待航线，再由「允许进场」接回甲板。循环出动的关（第九关）不给这个按钮——那一关的出动时长是算好的。</li>
       <li><b>拦截</b> 只有空中的飞机能拦截，每拦一次扣一枚弹。同扇区直接接敌；不同扇区要 9 秒转场，这 9 秒里别的方向就没人看着——所以放几架比放得快更重要。</li>
+      <li><b>返航再出动</b> 飞过一趟回来的飞机，油量在 60% 以上就不必再排队加油，补完弹就能再弹一次（第十一关只有这一种节奏）。重锤一次挂六枚弹、滞空更久，但它加油加弹要 34 秒——挂弹位只有一个，重锤占着的时候别的飞机全在等。</li>
+      <li><b>自由战役</b> 第十一关没有教案。开局从三套编队里挑一套，之后每 42 秒自动来一波，架数与出场距离逐步加码；挡住十二波且累计突防不超过 5 架算赢。</li>
       <li><b>键盘</b> 空格 开始/暂停，R 重置，H 帮助，Esc 取消选择，1–6 选飞机。</li>
       <li><b>时间</b> 1x / 2x / 4x 只影响仿真速度，不影响判定。</li>
     </ul>
@@ -407,6 +433,7 @@
 <script src="data/level8.js"></script>
 <script src="data/level9.js"></script>
 <script src="data/level10.js"></script>
+<script src="data/level11.js"></script>
 <script src="js/carrier.js"></script>
 <script src="js/app.js"></script>
 </body>

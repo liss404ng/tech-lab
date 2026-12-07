@@ -38,7 +38,12 @@
     fpsN: 0,
     fpsT: 0,
     toastTimer: 0,
-    lastEvents: []
+    lastEvents: [],
+    /* 自由战役的编队：squad 是已经生效的那一套，squadSel 是浮层里
+       正在预览的那一套。分成两个变量是因为「点一下」只预览、
+       「开始这一局」才生效——重开一局的代价比多按一次键贵。 */
+    squad: 0,
+    squadSel: 0
   };
 
   function $(id) { return document.getElementById(id); }
@@ -74,8 +79,18 @@
   function isFire() { return !!(G.level && G.level.fires); }
   function firesOf() { return (G.level && G.level.fires) || []; }
 
-  /* 空情关：雷达屏是这一关的主操作面。这个判断只在 C08 为真。 */
-  function isAir() { return !!(G.level && G.level.mode === 'air'); }
+  /* 空情关：雷达屏是这一关的主操作面。这个判断只在 C08 为真。
+   * 第十一关「自由战役」是它的加码版：同样一块空情显示器、同样一套
+   * 拦截与中继规则，只是敌机不再由关卡脚本写好，而是引擎一波波放进来。
+   * 所以凡是「要不要用空情那套界面」的地方，两种模式都算数；
+   * 凡是「敌机从哪来」的地方，才分开判断（见 isCampaign）。 */
+  function isAir() {
+    return !!(G.level && (G.level.mode === 'air' || G.level.mode === 'campaign'));
+  }
+  /* 自由战役：敌机由引擎按波次生成，编队由玩家开局选。
+   * 与 C08 的区别只在「敌机从哪来」和「怎么算赢」，
+   * 空情界面、拦截、中继、突防这几套东西两边共用。 */
+  function isCampaign() { return !!(G.level && G.level.mode === 'campaign'); }
   /* 军用仪表皮肤的画布色板，只在 isAir()（空情关 C08）时启用。
    *
    * 来源是参考图的座舱警告板：底是纯黑，字是荧光绿，告警是品红，
@@ -178,7 +193,8 @@
     'scene', 'scene-wrap', 'view-label', 'op-hint', 'panel-task', 'brief-no', 'task-title',
     'task-subtitle', 'brief-diff', 'brief-min', 'brief-deck', 'brief-desc', 'task-steps',
     'task-goal-hint', 'task-teach', 'task-quiz', 'btn-answer', 'task-answer', 'runs-count',
-    'brief-tag', 'brief-col-quiz',
+    'brief-tag', 'quiz-col',
+    'squad-overlay', 'squad-list', 'squad-note', 'btn-squad-start',
     'runs-list', 'runs-empty', 'btn-runs-clear', 'tel-launched', 'tel-ready', 'tel-deck',
     'tel-time', 'tel-incidents', 'tel-servicing', 'deck-state', 'instr-bars', 'instr-cap',
     'sel-tag', 'sel-empty', 'sel-card', 'sel-ops', 'sel-name', 'sel-type', 'sel-state', 'sel-fuel-bar',
@@ -212,11 +228,11 @@
         ' · 十关 · ' + BUILD + ' · 单文件静态版';
     }
 
-    /* 十关的关卡数据在这里一次挂好：切关只是换引用，不重新解析脚本 */
+    /* 十一关的关卡数据在这里一次挂好：切关只是换引用，不重新解析脚本 */
     G.levels = {
       c01: root.LEVEL1, c02: root.LEVEL2, c03: root.LEVEL3, c04: root.LEVEL4,
       c05: root.LEVEL5, c06: root.LEVEL6, c07: root.LEVEL7, c08: root.LEVEL8,
-      c09: root.LEVEL9, c10: root.LEVEL10
+      c09: root.LEVEL9, c10: root.LEVEL10, c11: root.LEVEL11
     };
     G.currentId = 'c01';
     G.level = G.levels.c01;
@@ -256,25 +272,102 @@
       else if (h === '#c09demo') { setLevel('c09'); runDemo(); }
       else if (h === '#c10') setLevel('c10');
       else if (h === '#c10demo') { setLevel('c10'); runDemo(); }
+      else if (h === '#c11') setLevel('c11');
+      else if (h === '#c11demo') { setLevel('c11'); runDemo(); }
     }
 
     if (root.requestAnimationFrame) root.requestAnimationFrame(frame);
   }
 
   /* 切换关卡：重建相机（field 不同）并重置世界 */
+  /* 自由战役的关卡副本：编队换的是飞机，不是规则。
+   * 直接改 root.LEVEL11.aircraft 会把模板改脏——回主菜单再进来，
+   * 上一局的编队会变成默认值。所以每次取关卡都现做一份浅拷贝，
+   * 只把 aircraft 换掉，rules / air / campaign 全部沿用模板那一份。 */
+  function levelFor(lv) {
+    if (!lv || lv.mode !== 'campaign' || !lv.squadrons || !lv.squadrons.length) return lv;
+    var sq = lv.squadrons[G.squad] || lv.squadrons[0];
+    var out = {};
+    for (var k in lv) if (Object.prototype.hasOwnProperty.call(lv, k)) out[k] = lv[k];
+    out.aircraft = sq.aircraft;
+    out.squadron = sq;
+    return out;
+  }
+
+  /* ---------------------------------------------------- 自由战役：选编队
+   * 三步：卡片只「预览」→ 底部按钮「开始」才真正重建世界。
+   * 为什么不点一下就开打：编队决定的是整局的牌，误触的代价是重开一局。 */
+  function renderSquadList() {
+    var el = G.el, list = el.squad_list, src = G.level && G.level.squadrons;
+    if (!list || !src) return;
+    var html = '', i, sq, j, air;
+    for (i = 0; i < src.length; i++) {
+      sq = src[i];
+      html += '<button type="button" class="squad-opt' +
+        (i === G.squadSel ? ' on' : '') + '" data-sq="' + i + '">' +
+        '<span class="so-top"><span class="so-name">' + sq.name + '</span>' +
+        '<span class="so-tag">' + (sq.tag || '') + '</span></span>' +
+        '<span class="so-note">' + (sq.note || '') + '</span>' +
+        '<span class="so-air">';
+      for (j = 0; j < sq.aircraft.length; j++) {
+        air = sq.aircraft[j];
+        html += '<i>' + air.callsign + ' · ' + specShort(air.typeId) +
+          ' · 油 ' + air.fuel + '% · 弹 ' + air.ord + '</i>';
+      }
+      html += '</span></button>';
+    }
+    list.innerHTML = html;
+    if (el.squad_note) {
+      var cur = src[G.squadSel] || src[0];
+      el.squad_note.textContent = cur ? (cur.name + '：' + cur.note) : '';
+    }
+  }
+
+  function showSquadOverlay(on) {
+    var el = G.el;
+    if (!el.squad_overlay) return;
+    if (on && isCampaign() && G.level.squadrons) {
+      G.squadSel = G.squad;
+      renderSquadList();
+      el.squad_overlay.hidden = false;
+      G.state.running = false;
+    } else {
+      el.squad_overlay.hidden = true;
+    }
+  }
+
+  function hideSquadOverlay() {
+    if (G.el.squad_overlay) G.el.squad_overlay.hidden = true;
+  }
+
+  function commitSquadron() {
+    G.squad = G.squadSel;
+    hideSquadOverlay();
+    G.level = levelFor(G.levels[G.currentId] || G.level);
+    /* resetWorld 结尾会重新弹编队浮层（重开一局要重问编队）。刚在这里
+     * 提交过的这一次要跳过，否则点「开始这一局」之后浮层立刻又盖回来。
+     * 用一个一次性的旗子而不是加参数，是为了不让 resetWorld 多一个
+     * 只有一处传 true 的分支。 */
+    G.squadJustCommitted = true;
+    resetWorld();
+    G.squadJustCommitted = false;
+  }
+
+  /* 切换关卡：重建相机（field 不同）并重置世界 */
   function setLevel(id) {
-    var lv = G.levels[id];
+    var lv = levelFor(G.levels[id]);
     if (!lv) return;
     G.currentId = id;
     G.level = lv;
     G.cam = C.makeCam(G.cv, lv.field, { pad: 1.02 });
     if (G.el.sel_level) G.el.sel_level.value = id;
-    /* 空情关（C08）单独换一套「军用 CRT」皮肤，其余关卡保持原样。
-     * 只挂一个 body 类，所有样式都写在 css/deck.css 的 .mil 作用域里，
-     * 这样切关时一行 classList.toggle 就能整页换肤，不会漏改。 */
-    if (document.body) document.body.classList.toggle('mil', lv.mode === 'air');
+    /* 空情关（C08）与自由战役（C11）换「军用 CRT」皮肤，其余关卡保持原样。
+     * 只挂一个 body 类，样式全写在 css/deck.css 的 .mil 作用域里，
+     * 切关时一行 classList.toggle 就能整页换肤，不会漏改。 */
+    if (document.body) document.body.classList.toggle('mil', isAir());
     resetWorld();
     doResize();
+    showSquadOverlay(isCampaign());
   }
 
   /* 截图/公开演示用：直接摆出可读状态 */
@@ -696,6 +789,20 @@
       el.task_answer.hidden = false;
       el.task_answer.textContent = quizOf().a;
     });
+    /* 编队浮层用事件委托：卡片是每局现拼的，逐个 addEventListener
+     * 会在换编队时留下一串指向旧节点的监听器。 */
+    if (el.squad_list) {
+      el.squad_list.addEventListener('click', function (ev) {
+        var t = ev.target;
+        while (t && t !== el.squad_list && !t.getAttribute('data-sq')) t = t.parentNode;
+        if (!t || t === el.squad_list) return;
+        G.squadSel = parseInt(t.getAttribute('data-sq'), 10) || 0;
+        renderSquadList();
+      });
+    }
+    if (el.btn_squad_start) {
+      el.btn_squad_start.addEventListener('click', function () { commitSquadron(); });
+    }
     el.btn_replay.addEventListener('click', function () {
       el.overlay.hidden = true;
       resetWorld();
@@ -875,14 +982,14 @@
     el.task_title.textContent = G.level.name;
     el.task_subtitle.textContent = G.level.subtitle;
     el.brief_diff.textContent = G.level.diff;
-    el.brief_min.textContent = fmtTime(G.level.timeLimit);
+    el.brief_min.textContent = isCampaign() ? '无时限' : fmtTime(G.level.timeLimit);
     el.brief_deck.textContent = 'CV-08';
     el.brief_desc.textContent = G.level.brief.desc;
     el.task_teach.textContent = G.level.brief.teach;
     el.task_quiz.textContent = quizOf().q;
     el.brief_tag.textContent = G.level.no;
     /* C05/C07/C08 没有「想一想」，空标题留在底栏里只是噪音 */
-    el.brief_col_quiz.hidden = !quizOf().q;
+    el.quiz_col.hidden = !quizOf().q;
     el.task_answer.hidden = true;
     el.task_answer.textContent = '';
     el.overlay.hidden = true;
@@ -926,7 +1033,7 @@
     : isNight()
     ? 'CV-08 · 第 3 甲板 · 夜间回收'
     : air
-    ? 'CV-08 · 第 3 甲板 · 空中警戒'
+    ? (isCampaign() ? 'CV-08 · 第 3 甲板 · 自由战役' : 'CV-08 · 第 3 甲板 · 空中警戒')
     : fire
     ? 'CV-08 · 第 3 甲板 · 带伤作业'
     : (isCyclic()
@@ -962,6 +1069,10 @@
     renderRuns();
     sync();
     draw();
+    /* 自由战役：重置之后回到「选编队」——重开一局本来就该重问编队。
+     * 放在这里而不是绑在某个按钮上，是因为结算页的「再来一局」也走 resetWorld，
+     * 两条入口共用一条路径才不会一条问一条不问。 */
+    if (isCampaign() && !G.squadJustCommitted) showSquadOverlay(true);
   }
 
   function buildSteps() {
@@ -1234,12 +1345,12 @@
     el.brief_no.textContent = level.no;
     el.task_title.textContent = level.name;
     el.task_subtitle.textContent = world.ph ? world.ph.sub || level.subtitle : level.subtitle;
-    el.brief_min.textContent = fmtTime(level.timeLimit);
+    el.brief_min.textContent = isCampaign() ? '无时限' : fmtTime(level.timeLimit);
     el.brief_desc.textContent = level.brief.desc;
     el.task_teach.textContent = level.brief.teach;
     el.task_quiz.textContent = level.quiz ? level.quiz.q : '';
     el.brief_tag.textContent = level.no;
-    if (el.brief_col_quiz) el.brief_col_quiz.hidden = !(level.quiz && level.quiz.q);
+    if (el.quiz_col) el.quiz_col.hidden = !(level.quiz && level.quiz.q);
     el.task_answer.hidden = true;
     el.task_answer.textContent = '';
 
@@ -1333,9 +1444,20 @@
     var recover = snap.mode === 'recover' || mixed;
     var fire = isFire();
     var air = isAir();
+    var camp = isCampaign();
 
     el.mission_clock.textContent = 'T+' + fmtTime(snap.t);
-    if (air) {
+    if (camp) {
+      /* 自由战役：两格换口径——左边「这一波走到第几波」，
+       * 右边「已经漏进来几架 / 容许几架」。突防数是这一关唯一的失败条件，
+       * 用「3 / 5」而不是「已击落 12」来报，玩家才知道还剩几步余地。 */
+      var cp = snap.campaign || {};
+      el.tel_launched_k.textContent = '波次';
+      el.tel_ready_k.textContent = '突防';
+      el.tel_launched.textContent = (cp.wave || 0) + ' / ' + (cp.wavesToWin || 12);
+      var as2 = snap.airStatus || {};
+      el.tel_ready.textContent = (as2.leaked || 0) + ' / ' + (as2.maxLeak || 5);
+    } else if (air) {
       /* 空情关：两格分别报「放出够不够」与「打掉几架」。
        * 这里不能落进下面的默认分支——默认分支写的是 ready（甲板待命数），
        * 而空情关那一格的表头是「击落」，会读成「一架都没打下来」。 */
@@ -1371,7 +1493,11 @@
       el.tel_ready.textContent = recover ? String(snap.air) : String(snap.ready);
     }
     el.tel_deck.textContent = snap.deck + ' / ' + snap.hangar;
-    el.tel_time.textContent = fmtTime(Math.max(0, snap.limit - snap.t));
+    /* 自由战役没有时限（level.timeLimit 是 9999 的占位）：
+     * 报正计时比报「还剩 2:46:39」更像这一关该看的东西。 */
+    el.tel_time.textContent = camp
+    ? fmtTime(snap.t)
+    : fmtTime(Math.max(0, snap.limit - snap.t));
     el.tel_incidents.textContent = String(snap.incidents);
     el.tel_servicing.textContent = String(snap.servicing);
     /* 拦阻索一行的可见性早就按「有着舰几何」算了（:1231），
@@ -1726,9 +1852,11 @@
         msg = '第 ' + (aw + 1) + ' 波开窗中（' + ws.got + ' / ' + ws.need +
         (missTxt ? ' · 缺 ' + missTxt : '') + '）· 还剩 ' + Math.ceil(ws.left) + ' 秒';
       }
-    } else if (air) {
+    } else if (air && !isCampaign()) {
       /* 空情关：横幅要说的是「现在有没有威胁、够不够人去拦」，
-       * 而不是甲板上那套第一步第二步。 */
+       * 而不是甲板上那套第一步第二步。
+       * 自由战役也满足 isAir()（有雷达、有目标），但它的横幅口径是「还剩几波」，
+       * 所以在这里让位给下面的战役分支——否则那段永远走不到。 */
       var as = snap.airStatus || {};
       var live = as.live || 0, eng = as.engaged || 0;
       var free = 0, lowOrd = 0, mm, frees = G.world.airFriendlies();
@@ -1753,6 +1881,44 @@
         cls += ' good'; msg = '空情清空 · 三批来袭全部处理';
       } else {
         msg = '空情正常 · 下次来袭前把下一架整备好';
+      }
+    } else if (isCampaign()) {
+      /* 自由战役：横幅只说三件事——还剩几波、下一波什么时候来、手上能飞几架。
+       * 前几波的节奏是「整备 — 拦 — 再整备」，所以「下波倒计时」比「已打掉几架」
+       * 更该占主句；击落与得分放到结算页。 */
+      var cp2 = snap.campaign || {};
+      var as3 = snap.airStatus || {};
+      var live2 = as3.live || 0, eng2 = as3.engaged || 0;
+      var free2 = 0, lowOrd2 = 0, f2 = G.world.airFriendlies(), n2;
+      for (n2 = 0; n2 < f2.length; n2++) {
+        if (f2[n2].ord > 0 && f2[n2].transit <= 0) free2++;
+        else if (f2[n2].ord <= 0) lowOrd2++;
+      }
+      var left2 = (cp2.wavesToWin || 12) - (cp2.wave || 0);
+      var eta2 = Math.max(0, Math.ceil((cp2.nextAt || 0) - snap.t));
+      if (as3.leakedOut) {
+        cls += ' bad'; msg = '突防 ' + as3.leaked + ' 架 · 超过容许的 ' + as3.maxLeak + ' 架 · 战役失败';
+      } else if (snap.over && snap.won) {
+        cls += ' good'; msg = '战役完成：' + (cp2.wave || 0) + ' 波全部挡住 · 得分 ' + (cp2.score || 0);
+      } else if (live2 > 0 && f2.length === 0) {
+        /* 一架都没升空时不能说「都在转场或拦截中」——那是有人在飞的文案。
+         * 这一关最常见的第一步就是「还没起飞」，横幅要直接给动作。 */
+        cls += ' bad';
+        msg = '空中有 ' + live2 + ' 个目标 · 甲板上一架都没升空 · 先弹一架上去' +
+        (G.world.relayUp() ? '' : '（没有预警机，雷达只看得见内两环）');
+      } else if (live2 > 0 && free2 === 0) {
+        cls += ' bad';
+        msg = '空中有 ' + live2 + ' 个目标，手上没有能动的飞机' +
+        (lowOrd2 > 0 ? '（' + lowOrd2 + ' 架弹打完）' : '（都在转场或拦截中）');
+      } else if (live2 > 0) {
+        cls += ' warn';
+        msg = '空中有 ' + live2 + ' 个目标 · 可动 ' + free2 + ' 架' +
+        (eng2 > 0 ? '（' + eng2 + ' 架正在拦截）' : '') + ' · 点雷达上的红点选中';
+      } else if (left2 > 0) {
+        msg = '还差 ' + left2 + ' 波 · 下一波 ' + eta2 + ' 秒后' +
+        (free2 > 0 ? ' · 手上 ' + free2 + ' 架可动' : ' · 先放一架上去');
+      } else {
+        cls += ' good'; msg = '十二波打完 · 清空空情即胜';
       }
     } else if (fire) {
       /* 损管关：先看火有没有卡住必经之路，再说飞机。
@@ -1869,7 +2035,27 @@
     mixed = G.level.mode === 'mixed', wave = G.level.mode === 'wave',
     fire = isFire(), air = isAir();
     var done;
-    if (air) {
+    if (isCampaign()) {
+      /* 自由战役六步：放第一架 → 空中保持一架预警机 → 两架同时在空 →
+       * 第一次击落 → 突防没超额 → 撑到十二波。步骤按「这一局教什么」排，
+       * 不按时间先后排：中继那一条在第 3 波之前就该点亮，
+       * 因为跨扇区拦截全靠它。 */
+      var cp3 = snap.campaign || {};
+      var as4 = snap.airStatus || {};
+      var relaySpec = (G.level.squadron && G.level.squadron.aircraft) || G.level.aircraft || [];
+      var hasRelayAir = false, ri;
+      for (ri = 0; ri < relaySpec.length; ri++) {
+        if (/ew08/.test(relaySpec[ri].typeId)) hasRelayAir = true;
+      }
+      done = {
+        first: snap.launched >= 1,
+        relay: hasRelayAir ? !!as4.relayOn : true,
+        pair: G.world.airFriendlies().length >= 2,
+        kill: (as4.kills || 0) > 0,
+        noleak: (as4.leaked || 0) <= (as4.maxLeak == null ? 5 : as4.maxLeak),
+        wave: (cp3.wave || 0) >= (cp3.wavesToWin || 12) && !!as4.cleared
+      };
+    } else if (air) {
       /* 空情关五步：放够三架 → 升空的都带弹 → 真正拦到过 → 突防没超额 → 空情清空。
        * 「拦到过」取 misses+kills>0：既算了命中也算了打偏，
        * 因为这一步要记的是「你确实派出去拦了」，不是「你必须命中」。 */
@@ -2128,18 +2314,22 @@
     syncFuelNote(ac);
 
     /* 挂弹槽：预警机不挂弹，这一栏对它是「设备自检」——
-     * 硬画两枚导弹会让学生以为它也能打。所以按机型换一套渲染。 */
+     * 硬画两枚导弹会让学生以为它也能打。所以按机型换一套渲染。
+     * 槽位数读 spec.ordCount（重锤 6、游隼 2），不写死 2：
+     * 六枚弹的飞机在「挂弹 6 / 6」和「挂弹 2 / 2」下是两种战术，
+     * 界面若能画错，课堂上就一定会被问住。 */
     var slots = '';
     var i;
+    var ordMax = (ac.spec && ac.spec.ordCount != null) ? ac.spec.ordCount : 2;
     if (ac.spec && ac.spec.service) {
       el.sel_ord_k.textContent = '设备';
       el.sel_ord_n.textContent = ac.serviced ? '已自检' : '待自检';
     } else {
       el.sel_ord_k.textContent = '挂弹';
-      el.sel_ord_n.textContent = ac.ord + ' / 2';
+      el.sel_ord_n.textContent = ac.ord + ' / ' + ordMax;
     }
     slots = '';
-    for (i = 0; i < 2; i++) {
+    for (i = 0; i < ordMax; i++) {
       slots += '<u class="' + (ac.spec && ac.spec.service
       ? (ac.serviced ? 'on' : '')
       : (ac.ord > i ? 'on' : '')) + '"></u>';
@@ -2222,7 +2412,10 @@
     /* 返航：只有「已经升空、还没回到等待航线」的飞机才需要这个指令。
      * 循环出动关（C09）不显示——那一关的归航是自动的，多一个手动按钮
      * 会让学生以为「排循环」里还有一步叫「点返航」。 */
-    var canRecall = ac.state === 'airborne' && !isCyclic() &&
+    /* 循环出动关（C09）自动归航，所以不给「召回」；自由战役虽然也开着
+     * cyclic，但它的 returnTime 是 900 秒（等于不自动回）——
+     * 「什么时候把它收回来」正是这一关的题眼，所以单独放行。 */
+    var canRecall = ac.state === 'airborne' && (!isCyclic() || isCampaign()) &&
       !!(G.level.pattern && G.level.landing);
     setHidden(el.act_recall, !canRecall);
     setDisabled(el.act_recall, false);
@@ -2259,7 +2452,7 @@
     /* 循环出动关（rules.cyclic）：同一架飞机回收整备后可以再弹一次。
      * 按钮的可用态必须和内核对齐，否则会出现「按下去什么都没发生」——
      * 那是这类程序唯一的致命伤。飞过的那架在非循环关里永远点不亮。 */
-    setDisabled(el.act_launch, !(ac.state === 'atCat' && ac.fuel >= 100 &&
+    setDisabled(el.act_launch, !(ac.state === 'atCat' && G.world.fuelOk(ac) &&
     isPrepped(ac) && (!ac.launchedOnce || G.world.cyclic)));
     setDisabled(el.act_elev, ac.state !== 'hangar');
 
@@ -2596,6 +2789,19 @@
   }
 
   function rid(mode, w) {
+    if (mode === 'campaign') {
+      var asC = w.airStatus(), cpR = w.camp || {};
+      var scoreR = w.campaignScore();
+      if (w.won) {
+        return (cpR.wave || 0) + ' 波全部挡住，击落 ' + asC.kills + ' 架，得分 ' + scoreR +
+        '。这一局的胜负不在某一次拦截，在于「还有几架能飞」始终没归零。';
+      }
+      if (asC.leakedOut) {
+        return '突防 ' + asC.leaked + ' 架，超过容许的 ' + asC.maxLeak + ' 架。' +
+        '得分 ' + scoreR + '。漏一架换一架是这笔账里最亏的：拦得住的那几波，往往只差一架在等。';
+      }
+      return '战役中断。得分 ' + scoreR + '。';
+    }
     if (mode === 'air') {
       var asR = w.airStatus();
       if (w.won) {

@@ -132,12 +132,16 @@ html, body {
 a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 a.btn:hover { border-color: var(--amber); color: var(--ink); background: var(--panel-3); }
 
-/* ---------- 主体三栏 ---------- */
+/* 左栏 380 px 而不是 330：任务简报搬空报警与出动记录之后，左栏只剩
+   「目标 + 启动程序」两块，330 px 下行尾那段注脚（`· 每突防 1 架…`）
+   会把 C08/C09 的七步折成两行，整列仍然差 51~119 px。放到 380，
+   十关实测全部一次读完、零滚动；代价是中间画布窄 50 px——
+   画布按 602→552 缩，甲板宽度仍够看清三个弹射位与斜角跑道。 */
 #body {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 330px minmax(0, 1fr) 392px;
+  grid-template-columns: 380px minmax(0, 1fr) 392px;
   gap: 10px;
   padding: 10px;
 }
@@ -301,34 +305,56 @@ h1 { font-size: 24px; margin: 3px 0 3px; letter-spacing: .01em; color: var(--ink
   flex: 0 1 auto; min-height: 0; overflow: hidden;
   margin: 0; font-size: 11.5px; line-height: 1.42; color: var(--ink-2);
 }
-/* 三栏并排，列宽按实测的最长文案分配：任务背景最长（C08 有 7 句），
-   「想一想」因为有「看答案」按钮 + 答案展开，必须给得比要点更宽。 */
+/* 两栏并排：「想一想」搬进雷达面板之后，这里只剩背景与要点。
+   两栏各 240 px 上下，比原来三栏（228/200/280）每栏都宽一点。 */
 .brief-cols {
   flex: 1 1 auto; min-height: 0;
-  display: grid; grid-template-columns: 1fr 0.88fr 1.35fr; gap: 0 14px;
+  display: grid; grid-template-columns: 1fr 0.92fr; gap: 0 14px;
   align-items: stretch;
 }
-/* 每栏做成竖向 flex：标题钉住，正文吃余高，
-   答案展开时只挤自己这一栏，不会把整条底栏顶高。 */
+/* 每栏做成竖向 flex：标题钉住，正文吃余高，不会把整条底栏顶高。 */
 .brief-col {
   display: flex; flex-direction: column;
   min-width: 0; min-height: 0; overflow: hidden;
 }
 .brief-col > p { flex: 0 1 auto; min-height: 0; overflow: hidden; }
+/* 「想一想」不在简报里了（搬去雷达面板右侧），剩下的样式只服务
+   右上那条「看答案」按钮与两段正文——它们仍活在 .quiz-col 里。 */
 .brief-col .panel-sub { margin: 0 0 2px; flex: 0 0 auto; font-size: 9.5px; }
 .brief-col .teach, .brief-col .quiz { font-size: 11.5px; line-height: 1.42; }
-/* 答案跟着问题读：不弹浮层、不盖住甲板，就地往下排，超出自己的栏高时才滚 */
-.brief-col .answer {
+
+/* ---------- 雷达面板右侧：想一想 ----------
+   圆盘是正方比锁死的，面板宽度早就不是瓶颈：读数栏固定 182 px，
+   多余宽度只能空着。把问题接进这块空档，比让它挤在简报里跟另两栏
+   抢 200 px 强，位置也更顺——看到敌机从 2 号扇区进来，
+   右眼下去就是「为什么先放预警机，再放战斗机」。 */
+.quiz-col {
+  grid-column: 2; grid-row: 2;
+  flex: 0 0 232px; min-width: 0; min-height: 0;
+  display: flex; flex-direction: column;
+  padding-left: 9px;
+  border-left: 1px solid var(--line);
+  overflow: hidden;
+}
+.quiz-col[hidden] { display: none; }
+.quiz-col .panel-sub {
+  flex: 0 0 auto; margin: 0 0 2px;
+  font-size: 9.5px; color: var(--ink-3); letter-spacing: .1em;
+}
+.quiz-col .quiz {
+  flex: 0 1 auto; min-height: 0; overflow: hidden;
+  margin: 0; font-size: 11.5px; line-height: 1.42; color: var(--ink);
+}
+.quiz-col .btn.small {
+  flex: 0 0 auto; align-self: flex-start;
+  margin-top: 2px; padding: 2px 7px; font-size: 10px;
+}
+/* 答案留在问题下面就地展开：不弹浮层、不盖圆盘，超出自己的栏高才滚 */
+.quiz-col .answer {
   flex: 1 1 auto; min-height: 0; overflow-y: auto;
   margin: 3px 0 0; padding: 0; background: none; border: 0;
   font-size: 11.5px; line-height: 1.42;
 }
-.brief-col .btn.small {
-  flex: 0 0 auto; align-self: flex-start;
-  margin-top: 2px; padding: 2px 7px; font-size: 10px;
-}
-/* 没有「想一想」的关卡（C05/C07/C08）不必留一栏空纸 */
-#panel-brief:has(#brief-col-quiz[hidden]) .brief-cols { grid-template-columns: 1fr 0.88fr; }
 
 /* 底栏最右：报警 + 出动记录。
    两块原先都在左栏，一共占 180 px；左栏在 1366×800 下只有 506 px，
@@ -908,12 +934,17 @@ span[hidden] { display: none; }
   body.mil #dock:has(.radar:not([hidden])) { flex: 0 0 296px; }
 }
 .radar {
-  /* 400 而不是 512：雷达是方的，宽度早就不是瓶颈——512 px 的面板里
-     只装着一个 176 px 的圆盘，剩下三百多像素全是空白（实测）。
-     收窄到 400 之后让出来的那 112 px 归简报，C08/C09 的长文案才装得下。
-     圆盘尺寸由高度决定，所以收窄宽度不会让雷达变小。 */
-  flex: 0 0 400px;
-  display: flex; flex-direction: column; gap: 4px;
+  /* 640 而不是 400：收窄到 400 是把多余的宽度让给简报，现在「想一想」
+     搬进来了，那 240 px 正好归它（圆盘 188 + 读数 182 + 隔离线 + 内距）。
+     底栏三块仍是 雷达 640 / 简报 ~490 / 报警与记录 196。 */
+  flex: 0 0 640px;
+  display: grid;
+  /* 第二列必须是死宽。写成 auto 时，答案一展开，那一栏就按最长的答案
+     反推宽度，把圆盘和读数压成零宽（实测 640 里问题栏吃掉 622）。
+     .quiz-col 上的 flex: 0 0 232px 在 grid 里不生效，宽度只能由轨道给。 */
+  grid-template-columns: minmax(0, 1fr) 236px;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 4px 0;
   padding: 5px 8px 6px;
   background: var(--panel-2);
   border: 1px solid var(--line-2);
@@ -928,6 +959,7 @@ span[hidden] { display: none; }
    字号同步降到 10 px：400 px 比原来的 512 px 少了两成，不缩字号就必然折行，
    而折行会让圆盘矮 15 px，比字小半个点更伤。 */
 .radar-head {
+  grid-column: 1 / -1; grid-row: 1;
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 7px;
   row-gap: 1px;
   font-family: var(--mono); font-size: 10px; letter-spacing: .08em;
@@ -949,6 +981,7 @@ span[hidden] { display: none; }
    所以只保留数值的排法：跟着 .rs-row 的基线走，不抢右对齐。 */
 #radar-scope { color: var(--ink-3); font-size: 9.5px; }
 .radar-body {
+  grid-column: 1; grid-row: 2;
   flex: 1 1 auto; min-height: 0;
   display: flex; align-items: stretch; gap: 10px;
 }
@@ -1124,7 +1157,7 @@ span[hidden] { display: none; }
   .brief-col .answer { flex: 0 0 auto; overflow: visible; }
   /* 底栏按这个宽度重新分：雷达与侧栏各让一截给简报，三栏就能摊开，
      C08 的长文案只差十几像素，收窄之后连那点滚动也省了。 */
-  .radar { flex: 0 0 344px; }
+  .radar { flex: 0 0 560px; }
   #dock-side { flex: 0 0 180px; }
 }
 
@@ -1170,10 +1203,11 @@ span[hidden] { display: none; }
      ② 读数从三列改两列，航迹列表只留两条 —— 高度不够时先砍信息，不砍字号，
         字号一缩到底就没人看了。 */
   #dock:has(.radar:not([hidden])) { flex-basis: 208px; }
-  /* 雷达 448 → 344：448 是底栏只有雷达时留下的宽度，现在底栏还装着简报和
-     侧栏，448 px 里有一大半是空白（圆盘只有 169 px，宽度不决定它的大小）。
-     344 时读数区仍有一百四十多像素，量程那行长句也放得下，不挤。 */
-  .radar { flex: 0 0 344px; padding: 4px 6px 5px; gap: 3px; }
+  /* 雷达 448 → 520：「想一想」搬进来之后，这块要装 圆盘 + 读数 + 问题，
+      三样并排。520 时圆盘仍有 169 px、读数区一百四十多像素、问题栏 200，
+      再窄插图那条长问题就要折成四行。 */
+  .radar { flex: 0 0 520px; padding: 4px 6px 5px; gap: 3px; }
+  .quiz-col { flex: 0 0 200px; padding-left: 8px; }
   .radar-head { font-size: 9.5px; letter-spacing: 0; gap: 7px; }
   .radar-head .rh-tag { display: none; }
   /* 这一档表头本来就挤（412 px 宽要装下名称、扇区、量程、中继），
@@ -1201,7 +1235,13 @@ span[hidden] { display: none; }
      这一档雷达给 244 px 高（画布照旧是方的，宽度跟着高度走），
      读数一行横排、航迹列表吃掉剩下的宽度。
      日志已经不在底栏里了（它浮在画布上），所以底栏只要装下雷达本身。 */
-  .radar { flex: 1 1 100%; flex-direction: column; gap: 3px; height: 244px; padding: 5px 8px; }
+  .radar { flex: 1 1 100%; display: flex; flex-direction: column; gap: 3px; height: auto; padding: 5px 8px; }
+  /* 这一档没有横向空间了：问题从「雷达右侧一栏」改成「雷达下面一段」 */
+  .quiz-col {
+    flex: 0 0 auto; padding: 5px 0 0;
+    border-left: 0; border-top: 1px solid var(--line);
+  }
+  .quiz-col .answer { overflow: visible; }
   .radar-head { flex: 0 0 auto; width: auto; flex-direction: row; gap: 9px; }
   .radar-head .rh-tag { display: inline; }
   .radar-body { flex: 1 1 auto; flex-direction: row; align-items: stretch; gap: 10px; min-height: 0; height: auto; }
@@ -1428,10 +1468,105 @@ body.mil #toast, body.mil #tip {
   background: #000; border: 1px solid var(--line-2); border-radius: 0; color: var(--ink-2);
 }
 
+/* ---------------------------------------------------------- 自由战役：编队选择
+ * 浮在甲板图上而不是塞进左栏/右栏：它每局只被读一次，
+ * 常驻会从画布上再割一条，而 C11 的甲板图是全场最该看的地方。
+ * 尺寸用 min() 而不是百分比：1366 下画面高度只剩 380 px 左右，
+ * 卡片必须能在里面滚，不能把开始按钮顶出可视区。 */
+.squad-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+  background: rgba(6, 10, 13, .74);
+}
+.squad-overlay[hidden] { display: none; }
+.squad-card-box {
+  width: min(700px, 100%);
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px 14px 10px;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  /* 这套界面通篇是 2~4px 的硬棱角，浮层跟一条 */
+  border-radius: 4px;
+  box-shadow: 0 16px 44px rgba(0, 0, 0, .48);
+  overflow: hidden;
+}
+.squad-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.squad-cap { font-size: 13px; letter-spacing: .08em; color: var(--ink); }
+.squad-sub { font-size: 10.5px; color: var(--ink-3); }
+.squad-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  min-height: 0;
+}
+.squad-opt {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 10px;
+  text-align: left;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--ink-2);
+  font: inherit;
+  cursor: pointer;
+}
+.squad-opt:hover { border-color: var(--line-2); background: var(--panel-3); }
+.squad-opt.on {
+  border-color: var(--amber);
+  background: var(--panel-3);
+  box-shadow: inset 0 0 0 1px rgba(233, 182, 79, .28);
+}
+.squad-opt .so-top { display: flex; align-items: center; gap: 6px; }
+.squad-opt .so-name { font-size: 13px; color: var(--ink); }
+.squad-opt .so-tag {
+  font-family: var(--mono);
+  font-size: 9px;
+  padding: 0 4px;
+  line-height: 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 2px;
+  color: var(--amber);
+}
+.squad-opt .so-note { font-size: 10.5px; line-height: 1.45; color: var(--ink-3); }
+.squad-opt .so-air { display: flex; flex-direction: column; gap: 2px; }
+.squad-opt .so-air i {
+  font-style: normal;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  line-height: 1.35;
+  color: var(--ink-3);
+}
+.squad-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 2px;
+}
+.squad-note { font-size: 10.5px; line-height: 1.4; color: var(--ink-3); }
+body.mil .squad-card-box { border-radius: 0; }
+body.mil .squad-opt { border-radius: 0; }
+
+@media (max-width: 980px) {
+  .squad-list { grid-template-columns: 1fr; }
+  .squad-overlay { padding: 6px; }
+}
+
 @media print {
   @page { size: A4 landscape; margin: 8mm; }
   body { background: #fff; color: #000; overflow: visible; }
   #topbar, #left, #right, #dock, #toast, #help { display: none !important; }
   #body { display: block; }
   #scene-wrap { height: 150mm; border: 1px solid #000; }
+  .squad-overlay { display: none !important; }
 }

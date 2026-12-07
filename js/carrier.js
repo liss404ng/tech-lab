@@ -381,6 +381,8 @@
           at: w.at | 0,
           count: w.count | 0 || 1,
           sectors: (w.sectors || []).slice(),
+          /* 出场环（可空）：自由战役拿它做难度爬坡，其余关卡不写就是外环 */
+          ring: w.ring == null ? null : (w.ring | 0),
           log: w.log || null,
           fired: false
         };
@@ -419,6 +421,36 @@
       spawned: 0,
       seq: 0
     };
+
+    /* 自由战役：没有剧本，敌机自己一波一波来。
+     * 状态只记「到第几波了、下一波什么时候」，波次本体还是往
+     * this.air.waves 里 push —— 这样生成、内推、拦截、突防全复用空战那套，
+     * 一行都不用重写；自由战役唯一新增的东西是「谁来排这个波次表」。
+     *
+     * 波次表按需生成而不是预生成 12 条：预生成要先把难度曲线算死，
+     * 而难度随「玩家现在还剩几架能动」变化才有意义（甲板崩了就该缓一点）。
+     * 现在先按波次号线性加码，够用，也留了口子。 */
+    var cp = this.level.mode === 'campaign' ? (this.level.campaign || {}) : null;
+    this.camp = cp ? {
+      wave: 0,
+      wavesToWin: cp.wavesToWin || 12,
+      maxLeak: cp.maxLeak == null ? 5 : cp.maxLeak,
+      waveGap: cp.waveGap || 42,
+      firstAt: cp.firstAt == null ? 25 : cp.firstAt,
+      count0: cp.count0 || 1,
+      /* 注意 `||` 会把 0 当成没写：这里的 0 是「每波一架」这个正经配置，
+       * 所以只有 null/undefined 才走默认值。 */
+      growEvery: cp.growEvery == null ? 2 : cp.growEvery,
+      growBy: cp.growBy == null ? 1 : cp.growBy,
+      /* 从第 deepFrom 波起，每 deepEvery 波把出场环往内挪一环（最低 1 环） */
+      deepFrom: cp.deepFrom || 5,
+      deepEvery: cp.deepEvery || 3,
+      nextAt: cp.firstAt == null ? 25 : cp.firstAt,
+      started: false
+    } : null;
+    /* 突防上限只有一个来源：战役配置。空域那份 maxLeak 跟着它走，
+     * 否则 airStatus().leakedOut 与战役判负会用两个不同的数。 */
+    if (this.camp && this.air) this.air.maxLeak = this.camp.maxLeak;
     /* 命中判定用可复现随机：同一个 seed、同一套操作必须得到同样的结果，
      * 否则学生复盘时「上次这里明明拦住了」根本没法验证。 */
     this.rnd = ar ? makeRng(ar.seed == null ? 20260101 : ar.seed) : null;
@@ -678,7 +710,8 @@
         warnRings: (ar.relay.warnRings == null ? 1 : ar.relay.warnRings)
       } : null,
       waves: (ar.waves || []).map(function (w) {
-        return { at: w.at | 0, count: w.count | 0 || 1, sectors: (w.sectors || []).slice(), log: w.log || null, fired: false };
+        return { at: w.at | 0, count: w.count | 0 || 1, sectors: (w.sectors || []).slice(),
+          ring: w.ring == null ? null : (w.ring | 0), log: w.log || null, fired: false };
       }),
       inbound: [],
       damage: [],
@@ -772,11 +805,16 @@
   };
 
   /* 这架飞机是否已经把「能飞的那一步整备」做完：
-   * 挂弹机看弹药，电子战机看设备自检。弹射条件统一走这里。 */
+   * 挂弹机看弹药，电子战机看设备自检。弹射条件统一走这里。
+   *
+   * 门槛读 spec.ordNeed 而不是写死 2：重锤能挂 6 枚，但「能走」的线仍是 2 枚。
+   * 于是打完 5 枚的飞机回甲板不用补满也能再走，打到只剩 1 枚就必须补挂——
+   * 「省着打」这才变成一道要算的账，而不是「挂满就一定有弹」。 */
   World.prototype.isPrepped = function (ac) {
     if (!ac) return false;
-    if (ac.spec && ac.spec.service) return ac.serviced === true;
-    return ac.ord >= 2;
+    var sp = ac.spec || {};
+    if (sp.service) return ac.serviced === true;
+    return ac.ord >= (sp.ordNeed == null ? 2 : sp.ordNeed);
   };
 
   /* 这个机种能用哪几台弹射器：偏流板间距、翼展决定的硬约束。
@@ -1218,6 +1256,12 @@
       if (this.t < wv.at) continue;
       wv.fired = true;
       var cnt = wv.count || 1;
+      /* 出场环：常规是外环（rings-1）。自由战役用它做难度爬坡——
+       * 后面的波次直接从更靠内的一环出现，等于把「发现得早还是晚」
+       * 这条本来就存在的账，算得更紧。改的是这一波，不是全局 bandTime，
+       * 因为全局 bandTime 会连已经在飞的敌机一起提速，玩家算好的节奏会被改掉。 */
+      var ring0 = (wv.ring == null) ? A.rings - 1
+        : Math.max(0, Math.min(A.rings - 1, wv.ring));
       for (j = 0; j < cnt; j++) {
         var sec = (wv.sectors && wv.sectors.length)
           ? wv.sectors[j % wv.sectors.length]
@@ -1226,7 +1270,7 @@
         A.inbound.push({
           id: 'e' + (++A.spawned),
           sector: sec,
-          ring: A.rings - 1,
+          ring: ring0,
           prog: 0,
           off: (j % 2 === 0 ? -1 : 1) * (0.5 + Math.floor(j / 2) * 0.4),
           state: 'inbound',
@@ -1266,7 +1310,16 @@
       if (n && n.blocked !== true) {
         n.blocked = true;
         this.everBlocked[cid] = true;
-        this.log('alarm', '突防：敌方进入 ' + (e.sector + 1) + ' 号扇区，' + (n.catLabel || cid) + ' 被封锁');
+        /* 自由战役要撑十二波，突防上限也放到了 5——如果每次突防都永久封死一台，
+         * 第三次突防就没法放飞机了，「容许 5 架」等于说了不算。
+         * 所以战役里封锁是临时的：损管组清完碎片就恢复（默认 25 秒）。 */
+        if (this.level.mode === 'campaign') {
+          n.blockTimer = (this.level.campaign && this.level.campaign.leakClear) || 25;
+          this.log('alarm', '突防：敌方进入 ' + (e.sector + 1) + ' 号扇区，' + (n.catLabel || cid) +
+            ' 被封锁，损管 ' + Math.round(n.blockTimer) + ' 秒');
+        } else {
+          this.log('alarm', '突防：敌方进入 ' + (e.sector + 1) + ' 号扇区，' + (n.catLabel || cid) + ' 被封锁');
+        }
       } else {
         this.log('alarm', '突防：敌方进入 ' + (e.sector + 1) + ' 号扇区，甲板受损');
       }
@@ -1367,12 +1420,79 @@
     }
   };
 
+  /* 自由战役：排下一波。
+   *
+   * 节奏是「攒够时间就放一批」，不是「打完一批再计时」——后者会让
+   * 玩家发现「故意不拦」能把节奏拖慢，于是最优解变成看着敌机突防。
+   * 现在时间到就放，拦不住就只能拿突防数去还。
+   *
+   * 加码只加两样：架数与出场环。不加 bandTime，也不动 pHit：
+   * 那两个是全局量，改了会连已经在飞的敌机一起变，玩家算好的账会当场失效。 */
+  World.prototype.stepCampaign = function () {
+    var C = this.camp, A = this.air;
+    if (!C || !A || this.over) return;
+    if (C.wave >= C.wavesToWin) return;
+    if (this.t < C.nextAt) return;
+    C.wave++;
+    var n = C.wave;
+    /* growEvery 为 0 表示「每波就一架」：这一关的难度长在「越靠里」，
+     * 不长在数量上。甲板四架飞机的周转摆在那儿，数量加码只会把玩家
+     * 逼成「干脆不拦」，那不是考调度，是考算术。 */
+    var grow = C.growEvery > 0 ? Math.floor((n - 1) / C.growEvery) * C.growBy : 0;
+    var count = Math.max(1, C.count0 + grow);
+    /* 扇区用可复现随机：同一 seed、同一套操作，敌机永远出现在同一批扇区，
+     * 复盘时「上次这波是从 3 号扇区来的」才立得住。 */
+    var sector = Math.floor(this.rnd() * A.sectors) % A.sectors;
+    /* 出场环默认给外环、并且**显式写出来**：留 null 的话，
+     * 「第 3 波从外环来还是从 1 环来」这件事在数据里读不到，
+     * 复盘与自检都得回头问 stepAirSpawn 的兜底值才算得清。 */
+    var ring = A.rings - 1;
+    if (n >= C.deepFrom && (n - C.deepFrom) % C.deepEvery === 0) {
+      ring = Math.max(1, A.rings - 1 - Math.floor((n - C.deepFrom) / C.deepEvery + 1));
+    }
+    A.waves.push({
+      at: this.t,
+      count: count,
+      sectors: [sector],
+      ring: ring,
+      log: '第 ' + n + ' 波：' + count + ' 架，' + (sector + 1) + ' 号扇区' +
+        (ring < A.rings - 1 ? '，出场即 ' + (ring + 1) + ' 环' : ''),
+      fired: false
+    });
+    C.nextAt = this.t + C.waveGap;
+  };
+
+  World.prototype.campaignScore = function () {
+    var C = this.camp, A = this.air;
+    if (!C) return 0;
+    var kills = A ? A.kills : 0;
+    var leaked = A ? A.leaked : 0;
+    return kills * 100 + this.launched * 40 + (C.wave - leaked) * 50 - leaked * 150;
+  };
+
   /* 名字不能叫 stepAir：那一层已经是「飞机自身每帧掉油」的 stepAir(ac, dt)，
    * 同名会被后者的 2200 行付上去直接盖掉（JS 函数声明按执行顺序覆盖），
    * 现象是雷达一个敌机都不动，也不报错。 */
   World.prototype.stepAirspace = function (dt) {
     var A = this.air;
     if (!A) return;
+    /* 被突防封住的弹射器：损管清了碎片就恢复。
+     * 只认 blockTimer 这个自己打的标记，不碰 C06 火情留下的 blocked——
+     * 那类封锁要玩家派损管，乱解会把那一课的规则架空。 */
+    var ni, nn;
+    for (ni = 0; ni < this.nodes.length; ni++) {
+      nn = this.nodes[ni];
+      if (!(nn.blockTimer > 0)) continue;
+      nn.blockTimer -= dt;
+      if (nn.blockTimer <= 0) {
+        nn.blockTimer = 0;
+        nn.blocked = false;
+        this.log('good', (nn.catLabel || nn.id) + ' 损管完成，恢复可用');
+      }
+    }
+    /* 先排波次再出场：同一帧内「刚决定放这一波」就该立刻出现在雷达上，
+     * 否则玩家会看到倒计时归零却什么也没有的一帧空窗。 */
+    this.stepCampaign();
     this.stepAirSpawn();
 
     var i, e;
@@ -1968,6 +2088,10 @@
     if (ac.transit > 0) k *= FUEL_TRANSIT;
     /* 低油留余油：越接近见底，越不敢按最优巡航烧 */
     if (ac.fuel < FUEL_LOW) k *= FUEL_LOW_GAIN;
+    /* 机种自身的耗油特性：重锤两台大推力发动机配的是大油箱，
+     * 同一箱油能多飞约四成（fuelFactor 0.72）。乘在这里而不是改
+     * FUEL_PHASE——相位系数讲的是「在干什么」，机种系数讲的是「谁在飞」。 */
+    if (ac.spec && ac.spec.fuelFactor != null) k *= ac.spec.fuelFactor;
     return base * k;
   };
 
@@ -2289,7 +2413,9 @@
           if (ac.launchedOnce) this.stats.reprep = true;
           this.log('good', ac.callsign + ' 电子设备自检完成');
         } else {
-          ac.ord = 2;
+          /* 一次挂满：重锤 6 枚，游隼 2 枚。挂满要花的时间写在 spec.prep.arm，
+           * 所以「打得多」和「补得慢」是同一笔交易的两面，不靠额外规则硬凑。 */
+          ac.ord = (ac.spec && ac.spec.ordCount != null) ? ac.spec.ordCount : 2;
           ac.state = 'ready';
           this.stats.armDone = true;
           if (ac.launchedOnce) this.stats.reprep = true;
@@ -2497,6 +2623,32 @@
       return;
     }
 
+    /* 自由战役：没有「该放几架」这个目标，只有「撑住」。
+     * 判据两条：突防到量就结束；12 波都清空才算赢。
+     * 为什么胜利不能只看「波次号到 12」：那样玩家最后几波可以完全不拦，
+     * 让敌机自己突防——只要没到上限就算赢，仗等于不打。
+     * 所以最后一条必须是空情真的清空（as.cleared 里含「全部波次已出场且无人存活」）。 */
+    if (this.level.mode === 'campaign' && this.camp) {
+      var cas = this.airStatus();
+      if (cas && cas.leakedOut) {
+        this.over = true;
+        this.won = false;
+        this.endTime = this.t;
+        this.log('alarm', '战役结束：累计突防 ' + cas.leaked + ' 架，超出容许的 ' +
+          this.camp.maxLeak + ' 架 · 得分 ' + this.campaignScore());
+        return;
+      }
+      if (this.over) return;
+      if (this.camp.wave >= this.camp.wavesToWin && cas && cas.cleared) {
+        this.over = true;
+        this.won = true;
+        this.endTime = this.t;
+        this.log('good', '战役完成：' + this.camp.wavesToWin + ' 波全部挡住 · 击落 ' +
+          cas.kills + ' 架、突防 ' + cas.leaked + ' 架 · 得分 ' + this.campaignScore());
+      }
+      return;
+    }
+
     /* 波次关：每波一扇时间窗，窗口内放够数才算过。
      * 窗口一关还没放够就直接判负——不是超时，是「这一波错过了」，
      * 因为后面几波的机型和窗口都已经排好了，缺一波是补不回来的。
@@ -2627,6 +2779,31 @@
     }
   };
 
+  /* 放飞需要多少油。
+   *
+   * 老规矩是「必须满油」。这对刚整备好的新机是对的（加油是第一课），
+   * 但对一架飞到 70% 就回来了的飞机就是假约束：它明明还能飞一个架次，
+   * 却必须去加油位站 8 秒，只是为了把 70 变成 100。
+   * 现在按「飞过没有」分两档：没飞过的仍要满油，飞过的到 60% 就能再走。
+   *
+   * 判据用 launchedOnce 而不是 recoveredOnce，是因为「飞过」这件事
+   * 从弹射那一刻起就成立了；落地只是它回到能再弹的位置。两者的差别
+   * 只影响「刚弹射还没落地」这种不可能进 canLaunch 的状态，选哪个都对，
+   * 但 launchedOnce 的语义更贴「这架已经烧过一箱油」。
+   */
+  World.prototype.launchFuel = function (ac) {
+    var r = this.level.rules || {};
+    if (ac && ac.launchedOnce) {
+      return r.relaunchFuel == null ? 60 : r.relaunchFuel;
+    }
+    return r.launchFuel == null ? 100 : r.launchFuel;
+  };
+
+  World.prototype.fuelOk = function (ac) {
+    if (!ac) return false;
+    return ac.fuel >= this.launchFuel(ac);
+  };
+
   World.prototype.canLaunch = function (ac) {
     if (!ac || ac.state !== 'atCat') return { ok: false, msg: '不在弹射器上' };
     /* 放飞过一次就不再记数：否则「接回来再弹一遍」可以刷满放飞目标，
@@ -2639,7 +2816,12 @@
     if (ac.launchedOnce && !this.cyclic) {
       return { ok: false, msg: '这架已经放飞过了，不能重复弹射' };
     }
-    if (ac.fuel < 100) return { ok: false, msg: '燃油不足，先加油' };
+    if (!this.fuelOk(ac)) {
+      return {
+        ok: false,
+        msg: '燃油不足（返航机也需 ' + this.launchFuel(ac) + '% 以上），先加油'
+      };
+    }
     if (!this.isPrepped(ac)) {
       return {
         ok: false,
@@ -2806,7 +2988,7 @@
           ac.state !== 'elevating' && ac.state !== 'launching' &&
           ac.state !== 'holding' && ac.state !== 'approach' &&
           ac.state !== 'rollout' && ac.state !== 'ditched' &&
-          ac.fuel >= 100 && this.isPrepped(ac)) ready++;
+          this.fuelOk(ac) && this.isPrepped(ac)) ready++;
       if (ac.state === 'fueling' || ac.state === 'arming') servicing++;
     }
     /* 混合关：着舰带上的那台弹射器一旦有人就位/弹射，着舰带就废了。
@@ -2903,6 +3085,17 @@
       blockedNodes: blockedNodes,
       reachableCats: reach,
       airStatus: this.airStatus(),
+      /* 自由战役遥测：波次进度与下一波的时间点。
+       * 界面拿它算倒计时，而不是自己数秒——两处各数一份，迟早差一拍。
+       * 前九关 camp 为 null，这一格恒为空对象，界面按 mode 判。 */
+      campaign: this.camp ? {
+        wave: this.camp.wave,
+        wavesToWin: this.camp.wavesToWin,
+        nextAt: this.camp.nextAt,
+        gap: this.camp.waveGap,
+        maxLeak: this.camp.maxLeak,
+        score: this.campaignScore()
+      } : null,
       incidents: this.incidents,
       over: this.over,
       won: this.won,
@@ -2930,12 +3123,17 @@
       case 'ditched': return '燃油耗尽 · 迫降';
       default:
         if (ac.spec && ac.spec.fold && ac.folded) {
-          if (ac.fuel >= 100 && this.isPrepped(ac)) return '满油已整备 · 机翼已折，可滑行';
+          if (this.fuelOk(ac) && this.isPrepped(ac)) return '已整备 · 机翼已折，可滑行';
           return '停放 · 机翼已折';
         }
-        if (ac.fuel >= 100 && this.isPrepped(ac)) {
-          return ac.spec && ac.spec.service
-            ? '满油已整备 · 可滑行至弹射器' : '满油满弹 · 可滑行至弹射器';
+        if (this.fuelOk(ac) && this.isPrepped(ac)) {
+          /* 文案分两种：满油的是「满油满弹」，靠 60% 那道线走的就别这么说——
+           * 否则学生以为自己挂满了油，下一趟飞回来才发现油不够。 */
+          if (ac.fuel >= 100) {
+            return ac.spec && ac.spec.service
+              ? '满油已整备 · 可滑行至弹射器' : '满油满弹 · 可滑行至弹射器';
+          }
+          return '油 ' + Math.round(ac.fuel) + '% 已够再飞 · 可滑行至弹射器';
         }
         return '停放';
     }
