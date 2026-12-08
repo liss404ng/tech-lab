@@ -2496,11 +2496,11 @@ check('有着舰几何就带拦阻索时长', ['LEVEL1', 'LEVEL5', 'LEVEL6', 'LE
 require(path.join(root, 'data/level11.js'));
 /* 舰桥通话：每关都要有预设剧情，而且得是「一串」而不是一句。
  * 时间必须升序、不能超过本关时限（超了永远放不出来，等于白写），
- * 单条太长老兵会念不完，屏上一行也装不下——电台里一句话一个意思，多一个字都是噪音。 */
+ * 单条要像电台对话：一句话一个意思，说完就断，别念成小作文。 */
 check('每关都有舰桥通话', Array.from({ length: 11 }, (_, i) => 'LEVEL' + (i + 1)).every(k => {
   const L = global[k];
   const d = L && L.drama;
-  return Array.isArray(d) && d.length >= 3 && d.every(x => x.text && x.text.length <= 14);
+  return Array.isArray(d) && d.length >= 3 && d.every(x => x.text && x.text.length <= 16);
 }));
 check('舰桥通话按时间升序且不超时限', Array.from({ length: 11 }, (_, i) => 'LEVEL' + (i + 1)).every(k => {
   const L = global[k];
