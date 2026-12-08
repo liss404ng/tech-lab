@@ -9,7 +9,7 @@ window.LEVEL2 = {
   subtitle: '清空着舰区，把四架飞机收回来',
   diff: '进阶',
   minutes: 5,
-  timeLimit: 300,
+  timeLimit: 330,
   mode: 'recover',
   field: { minX: -40, maxX: 340, minZ: -16, maxZ: 126 },
   deck: { x0: 8, x1: 296, z0: 12, z1: 82 },
@@ -17,7 +17,7 @@ window.LEVEL2 = {
   brief: {
     theme: 'CV-08 · 第 3 飞行甲板',
     desc: '四架游隼在等待回收，油量各不相同。斜角甲板上停着两架占位飞机，正压在着舰区上。',
-    goal: '在 5 分钟内回收全部 4 架空中飞机。',
+    goal: '在 5 分 30 秒内回收全部 4 架空中飞机。',
     teach: '着舰区必须清空才能接机；每次拦阻后拦阻索要重设 8 秒。油量最低的先落，别让它们在等待中耗尽燃油。'
   },
 

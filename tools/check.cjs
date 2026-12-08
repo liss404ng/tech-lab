@@ -164,7 +164,7 @@ require(path.join(root, 'data/level1.js'));
 const LV = global.LEVEL1;
 check('关卡 id', LV && LV.id === 'c01' && LV.no === 'C01');
 check('关卡', LV && LV.name === '黎明出动');
-check('时限 360s', LV && LV.timeLimit === 360);
+check('第一关时限 390s', LV && LV.timeLimit === 390);
 check('四架飞机', LV && LV.aircraft.length === 4);
 check('三台弹射', LV && LV.nodes.filter(n => n.kind === 'cat').length === 3);
 check('有升降机', LV && LV.nodes.some(n => n.id === 'E' && n.kind === 'elevator'));
@@ -281,7 +281,7 @@ check('重置vv3 回机', w.aircraftById('v3').state === 'hangar');
 
 /* 超时判定 */
 const w2 = new K.World(LV);
-for (let i = 0; i < 365 * 30; i++) w2.step(1 / 30);
+for (let i = 0; i < 395 * 30; i++) w2.step(1 / 30);
 check('超时失败', w2.over === true && w2.won === false);
 
 /* ------------------------------------------------------------ 第二关：回收窗口 */
@@ -302,7 +302,7 @@ check('结算表头可切', html.indexOf('id="ov-launched-k"') >= 0);
 
 check('第二iid/名称', L2 && L2.id === 'c02' && L2.no === 'C02' && L2.name === '回收窗口');
 check('第二关模ģrrecover', L2 && L2.mode === 'recover');
-check('第二关时ʱ3300s', L2 && L2.timeLimit === 300);
+check('第二关时限 330s', L2 && L2.timeLimit === 330);
 check('第二66 架飞', L2 && L2.aircraft.length === 6);
 check('第二44 架在空中', L2 && L2.aircraft.filter(a => a.air).length === 4);
 check('回收目标 4 ?', L2 && L2.recoverGoal === 4);
@@ -526,7 +526,7 @@ check('回收重置', w5.recovered === 0 && w5.airborneCount() === 4 && w5.wireR
 
 /* 回收超时 */
 const w6 = new K.World(L2);
-for (let i = 0; i < 305 * 30; i++) w6.step(1 / 30);
+for (let i = 0; i < 335 * 30; i++) w6.step(1 / 30);
 check('回收超时失败', w6.over === true && w6.won === false);
 
 /* ------------------------------------------------------------ 第三关：交替甲板 */
@@ -540,7 +540,7 @@ check('关卡下拉cc03', /value="c03"/.test(html));
 check('帮助里有交替关说˵', html.indexOf('交替') >= 0);
 check('第三iid/名称', L3 && L3.id === 'c03' && L3.no === 'C03' && L3.name === '交替甲板');
 check('第三关模ģmmixed', L3 && L3.mode === 'mixed');
-check('第三关时ʱ1160s', L3 && L3.timeLimit === 160);
+check('第三关时限 165s', L3 && L3.timeLimit === 165);
 check('第三关放 3 ?3', L3 && L3.launchGoal === 3 && L3.recoverGoal === 3);
 check('第三66 架飞', L3 && L3.aircraft.length === 6);
 check('第三33 架在空中', L3 && L3.aircraft.filter(a => a.air).length === 3);
@@ -731,7 +731,7 @@ check('帮助里有夜间灯光说明', html.indexOf('夜间灯光') >= 0);
 check('第四iid/名称', L4 && L4.id === 'c04' && L4.no === 'C04' && L4.name === '夜间回收');
 check('第四关模ģrrecover', L4 && L4.mode === 'recover');
 check('第四关标了夜ҹ', L4 && L4.night === true && L4.rules.night === true);
-check('第四关时ʱ3300s', L4 && L4.timeLimit === 300);
+check('第四关时限 330s', L4 && L4.timeLimit === 330);
 check('第四关回44 ?', L4 && L4.recoverGoal === 4);
 check('第四66 架飞', L4 && L4.aircraft.length === 6);
 check('第四44 架在空中', L4 && L4.aircraft.filter(a => a.air).length === 4);
@@ -925,7 +925,7 @@ const L5 = global.LEVEL5;
 check('第五iid', L5 && L5.id === 'c05' && L5.no === 'C05');
 check('第五关名', L5 && L5.name === '重载波次');
 check('第五关模ģ', L5 && L5.mode === 'wave');
-check('第五关时ʱ4420s', L5 && L5.timeLimit === 420);
+check('第五关时限 450s', L5 && L5.timeLimit === 450);
 check('第五关四', L5 && L5.aircraft.length === 4);
 check('两种机型混编', L5 && L5.aircraft.filter(a => a.typeId === 'fa08').length === 2 &&
   L5.aircraft.filter(a => a.typeId === 'ew08').length === 2);
@@ -1201,7 +1201,7 @@ require(path.join(root, 'data/level6.js'));
 const L6 = global.LEVEL6;
 check('第六iid', L6 && L6.id === 'c06' && L6.no === 'C06');
 check('第六关名', L6 && L6.name === '带伤作业');
-check('第六关时ʱ2260s', L6 && L6.timeLimit === 260);
+check('第六关时限 280s', L6 && L6.timeLimit === 280);
 check('第六关四', L6 && L6.aircraft.length === 4);
 check('五处火同刻起', L6 && L6.fires.length === 5 &&
   L6.fires.every(f => f.at === 60));
@@ -1416,7 +1416,7 @@ const L7 = global.LEVEL7;
 check('第七iid', L7 && L7.id === 'c07' && L7.no === 'C07');
 check('第七关名', L7 && L7.name === '打击包');
 check('第七关是波次', L7 && L7.mode === 'wave');
-check('第七关时ʱ4400s', L7 && L7.timeLimit === 400);
+check('第七关时限 430s', L7 && L7.timeLimit === 430);
 check('第七关四', L7 && L7.aircraft.length === 4);
 check('第七关两', L7 && L7.waves.length === 2);
 
@@ -1660,7 +1660,7 @@ const L8 = global.LEVEL8;
 check('第八iid', L8 && L8.id === 'c08' && L8.no === 'C08');
 check('第八关名', L8 && L8.name === '空中警戒');
 check('第八关是空情', L8 && L8.mode === 'air');
-check('第八关时ʱ2240s', L8 && L8.timeLimit === 240);
+check('第八关时限 240s', L8 && L8.timeLimit === 240);
 check('第八关放出目Ŀ33 ?', L8 && L8.launchGoal === 3);
 check('第八关四扇区三环', L8 && L8.air.sectors === 4 && L8.air.rings === 3);
 check('第八关三批来', L8 && L8.air.waves.length === 3 &&
@@ -2229,7 +2229,7 @@ const L9 = global.LEVEL9;
 check('第九iid', L9 && L9.id === 'c09' && L9.no === 'C09');
 check('第九关名', L9 && L9.name === '循环出动');
 check('第九关是交替', L9 && L9.mode === 'mixed');
-check('第九关时ʱ2250s', L9 && L9.timeLimit === 250);
+check('第九关时限 255s', L9 && L9.timeLimit === 255);
 check('第九44 ?5 ?', L9 && L9.launchGoal === 4 && L9.recoverGoal === 5);
 /* 架次账：开局空中 1 ?+ 4 次弹== 5 架次，数学上必须有一架飞两趟 */
 check('第九关架次账成立', L9 && L9.aircraft.filter(a => a.air).length === 1 &&
@@ -2424,7 +2424,7 @@ function runToPhase(w, target, maxSteps) {
 }
 const wC10 = new K.World(L10);
 check('C10 开局第一һ', wC10.ph && wC10.ph.name === '黎明突击' && wC10.phaseIdx === 0);
-check('C10 第一幕投影生', wC10.level.mode === 'launch' && wC10.level.timeLimit === 90);
+check('C10 第一幕投影生', wC10.level.mode === 'launch' && wC10.level.timeLimit === 100);
 check('C10 第一幕不推过场事', wC10.events.every(e => e.type !== 'phase'));
 check('C10 幕时间归', wC10.t === 0 && wC10.wallT === 0);
 check('C10 第一幕判胜用累计目标', wC10.level.launchGoal === 1);

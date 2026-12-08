@@ -11,7 +11,7 @@ window.LEVEL4 = {
   subtitle: '靠灯光而非目视，把四架接回甲板',
   diff: '挑战',
   minutes: 5,
-  timeLimit: 300,
+  timeLimit: 330,
   mode: 'recover',
   night: true,
   field: { minX: -40, maxX: 340, minZ: -16, maxZ: 126 },
@@ -20,7 +20,7 @@ window.LEVEL4 = {
   brief: {
     theme: 'CV-08 · 第 3 飞行甲板',
     desc: '夜间回收。飞行员看不见甲板，只能盯着助降灯的「球」。现在助降灯没开，甲板照明却开到最亮——这套灯光条件接不了机。',
-    goal: '在 5 分钟内回收全部 4 架空中飞机。',
+    goal: '在 5 分 30 秒内回收全部 4 架空中飞机。',
     teach: '夜间进近全靠光学助降灯。甲板照明调到「亮」会把助降灯淹掉，调到「全关」又看不见着舰带边界，只有「暗」可用。进近途中灯一变，飞行员只能复飞。'
   },
 

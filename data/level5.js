@@ -15,7 +15,7 @@ window.LEVEL5 = {
   subtitle: '两种机型、两扇窗口，轻的别压着重的',
   diff: '挑战',
   minutes: 7,
-  timeLimit: 420,
+  timeLimit: 450,
   mode: 'wave',
 
   field: { minX: -14, maxX: 320, minZ: -14, maxZ: 104 },

@@ -17,7 +17,7 @@ window.LEVEL7 = {
   subtitle: '一个波次是一组搭配，不是一堆同型机',
   diff: '挑战',
   minutes: 7,
-  timeLimit: 400,
+  timeLimit: 430,
   mode: 'wave',
 
   field: { minX: -14, maxX: 320, minZ: -14, maxZ: 104 },
