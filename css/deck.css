@@ -1659,6 +1659,69 @@ body.mil #toast, body.mil #tip {
 body.mil .squad-card-box { border-radius: 0; }
 body.mil .squad-opt { border-radius: 0; }
 
+/* 通话弹窗：一张卡、一句台词、一个「收到」。观感沿用简报那块荧光屏——
+   剧情本来就是从同一块屏里弹出来的，换成别种皮肤反而像外挂。
+   位置压在画布下沿而不是正中央：正中央会盖住甲板图中间那片最该看的区域，
+   而下沿靠近「操作提示」，读的时候手指已经在下面了。 */
+.dlg-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 14px 14px 44px;
+  background: rgba(4, 9, 6, .62);
+}
+.dlg-overlay[hidden] { display: none; }
+.dlg-box {
+  --crt: #8ff0b4;
+  --crt-dim: rgba(143, 240, 180, .58);
+  width: min(620px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: #06100a;
+  border: 1px solid rgba(143, 240, 180, .34);
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .95), inset 0 0 0 4px #030705,
+    inset 0 0 30px rgba(0, 0, 0, .8), 0 12px 30px rgba(0, 0, 0, .5);
+  font-family: var(--mono);
+}
+.dlg-head { display: flex; align-items: center; gap: 8px; }
+.dlg-k {
+  padding: 1px 6px;
+  background: var(--crt);
+  color: #04120a;
+  font-size: 9.5px;
+  letter-spacing: .16em;
+}
+.dlg-cap { font-size: 9.5px; letter-spacing: .2em; color: var(--crt-dim); }
+.dlg-n { margin-left: auto; font-size: 9.5px; color: var(--crt-dim); }
+.dlg-line {
+  margin: 0;
+  min-height: 2.9em;
+  font-size: 18px;
+  line-height: 1.45;
+  color: var(--crt);
+  text-shadow: 0 0 10px rgba(143, 240, 180, .3);
+}
+.dlg-line::after {
+  content: '▌';
+  color: var(--crt);
+  animation: crt-care 1.15s steps(1, end) infinite;
+}
+.dlg-foot { display: flex; justify-content: flex-end; gap: 6px; }
+body.mil .dlg-box { border-radius: 0; }
+@media (max-width: 980px) {
+  .dlg-line { font-size: 16px; }
+  .dlg-overlay { padding: 10px 10px 30px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dlg-line::after { animation: none; }
+}
+
 @media (max-width: 980px) {
   .squad-list { grid-template-columns: 1fr; }
   .squad-overlay { padding: 6px; }
@@ -1671,4 +1734,5 @@ body.mil .squad-opt { border-radius: 0; }
   #body { display: block; }
   #scene-wrap { height: 150mm; border: 1px solid #000; }
   .squad-overlay { display: none !important; }
+  .dlg-overlay { display: none !important; }
 }

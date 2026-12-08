@@ -2496,11 +2496,11 @@ check('有着舰几何就带拦阻索时长', ['LEVEL1', 'LEVEL5', 'LEVEL6', 'LE
 require(path.join(root, 'data/level11.js'));
 /* 舰桥通话：每关都要有预设剧情，而且得是「一串」而不是一句。
  * 时间必须升序、不能超过本关时限（超了永远放不出来，等于白写），
- * 单条太长会在 13 px 单行里被截断——截断的剧情比没有更难看。 */
+ * 单条太长老兵会念不完，屏上一行也装不下——电台里一句话一个意思，多一个字都是噪音。 */
 check('每关都有舰桥通话', Array.from({ length: 11 }, (_, i) => 'LEVEL' + (i + 1)).every(k => {
   const L = global[k];
   const d = L && L.drama;
-  return Array.isArray(d) && d.length >= 3 && d.every(x => x.text && x.text.length <= 30);
+  return Array.isArray(d) && d.length >= 3 && d.every(x => x.text && x.text.length <= 14);
 }));
 check('舰桥通话按时间升序且不超时限', Array.from({ length: 11 }, (_, i) => 'LEVEL' + (i + 1)).every(k => {
   const L = global[k];
@@ -2521,6 +2521,26 @@ check('首页有通话位', /id="brief-drama"/.test(html) && /id="drama-line"/.t
   /id="drama-count"/.test(html));
 check('通话位默认隐藏', /id="brief-drama"[^>]*hidden/.test(html));
 check('主程序接了通话', /function resetDrama/.test(appjs) && /stepDrama\(snap\.t\)/.test(appjs));
+/* 弹窗：开场必弹（t = 0 那条），其余按数据里的 pop 标记弹。
+ * 不看剧情的玩家也能一路「跳过」，所以这一条只保证「至少有一处剧情节点会停下来」，
+ * 不强制每关都弹——C10 是五幕剧本，幕间已经有 phase-modal，再叠一层就重复了。 */
+check('每关都有一处对话节点', Array.from({ length: 11 }, (_, i) => 'LEVEL' + (i + 1)).every(k => {
+  const L = global[k];
+  const d = (L && L.drama) || [];
+  return d.some(b => b.pop) || k === 'LEVEL10';
+}));
+check('对话节点不超三条', Array.from({ length: 11 }, (_, i) => 'LEVEL' + (i + 1)).every(k => {
+  const L = global[k];
+  const d = (L && L.drama) || [];
+  return d.filter(b => b.pop).length <= 3;
+}));
+check('首页有通话弹窗', /id="dlg-overlay"/.test(html) && /id="dlg-line"/.test(html) &&
+  /id="btn-dlg-next"/.test(html) && /id="btn-dlg-skip"/.test(html));
+check('弹窗默认隐藏', /id="dlg-overlay"[^>]*hidden/.test(html));
+check('主程序接了弹窗', /function openDialog/.test(appjs) && /function advanceDialog/.test(appjs) &&
+  /function skipDialogs/.test(appjs));
+check('弹窗冻住时间', /!G\.state\.ended && !G\.dlgOpen/.test(appjs));
+check('开始键先念开场', /if \(!G\.state\.running\) openIntroDialog\(\)/.test(appjs));
 
 /* 九关通用还不够：C10 是五幕剧本，幕里的 rules 是浅合并，
  * 顶层缺了这三个常量，没写 rules 的幕就继承不到——飞机接得住

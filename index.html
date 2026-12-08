@@ -116,6 +116,25 @@
             </div>
           </div>
         </div>
+        <!-- 通话弹窗：舰桥通话不再只是屏底一行，关键点上会弹一张卡，
+             说一句、点「收到」继续。做成弹窗而不是常驻，是因为剧情只在
+             「这一刻」有用；摊在屏上就一直占着甲板图的注意力。
+             弹窗开着时任务计时冻结——读台词不该花任务时间。
+             开场那条（t = 0）停着等人，后面几条 7 秒自动收，不打断操作。 -->
+        <div id="dlg-overlay" class="dlg-overlay" hidden>
+          <div class="dlg-box">
+            <div class="dlg-head">
+              <span class="dlg-k" id="dlg-who">塔台</span>
+              <span class="dlg-cap">舰桥通话</span>
+              <span class="dlg-n" id="dlg-n">0 / 0</span>
+            </div>
+            <p class="dlg-line" id="dlg-line">—</p>
+            <div class="dlg-foot">
+              <button id="btn-dlg-skip" class="btn small" type="button">跳过</button>
+              <button id="btn-dlg-next" class="btn on" type="button">收到</button>
+            </div>
+          </div>
+        </div>
         <div id="view-label">CV-08 · 第 3 甲板 · 俯视</div>
         <div id="op-hint">点击飞机选择 · 点击站位下达指令</div>
         <!-- 事件日志浮窗：原来是底栏的一整条，1366 下那 104 px 是从画布和

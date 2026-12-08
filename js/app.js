@@ -157,6 +157,17 @@
     var el = G.el;
     G.dramaList = dramaBeats();
     G.dramaBeat = 0;
+    /* 一条通话有两种走法：屏底那行是「播报」，弹窗是「对话」。
+     * 播报不打断人——它在看甲板图时从余光里滚过去就够了；
+     * 对话要人点一下才继续，所以只给真正需要停下来的节点用：
+     * 每关的开场（t = 0，按下「开始」时弹），以及数据里标了 pop 的那几条。
+     * 全标 pop 会让一局变成读小说，全不标又回到纯日志。 */
+    G.dlgQueue = [];
+    G.dlgCur = null;
+    G.dlgOpen = false;
+    G.dlgMuted = false;
+    G.dlgStarted = false;
+    if (el && el.dlg_overlay) el.dlg_overlay.hidden = true;
     if (!el) return;
     if (el.brief_drama) el.brief_drama.hidden = G.dramaList.length === 0;
     if (el.drama_who) el.drama_who.textContent = '舰桥';
@@ -166,6 +177,66 @@
     }
     if (el.drama_count) el.drama_count.textContent = '0 / ' + G.dramaList.length;
   }
+
+  /* 一条 beat 是否该弹窗：开场必弹，其余看数据里有没有 pop。
+   * 开场延到玩家按下「开始」才弹（见 toggleRun），否则页面一加载就糊住甲板图。 */
+  function wantsDialog(b) {
+    return !!(b && (b.pop || (b.t || 0) <= 0));
+  }
+
+  function openDialog(beat) {
+    var el = G.el;
+    if (!el || !el.dlg_overlay) return;
+    G.dlgCur = beat;
+    if (el.dlg_who) el.dlg_who.textContent = beat.who || '舰桥';
+    if (el.dlg_line) el.dlg_line.textContent = beat.text || '';
+    if (el.dlg_n) {
+      /* 用这条台词自己在剧情表里的序号，而不是「已经放到第几条」——
+       * 开场会把紧接着的一条排进队列，那时它还没到点，按 G.dramaBeat 记会显示成 1 / 4。 */
+      var list = G.dramaList || [];
+      var idx = list.indexOf(beat);
+      el.dlg_n.textContent = (idx >= 0 ? idx + 1 : (G.dramaBeat || 0)) + ' / ' + list.length;
+    }
+    el.dlg_overlay.hidden = false;
+    /* 弹窗开着就冻住时间：读一句台词不该花任务时间，
+     * 这条规矩也让「先看完再决定」变成一种正当打法。 */
+    G.dlgOpen = true;
+  }
+
+  function closeDialog() {
+    var el = G.el;
+    G.dlgOpen = false;
+    G.dlgCur = null;
+    if (el && el.dlg_overlay) el.dlg_overlay.hidden = true;
+    if (el && el.btn_run) el.btn_run.focus && el.btn_run.focus();
+  }
+
+  /* 「收到」：队列里还有就接着弹，没有再关掉 */
+  function advanceDialog() {
+    if (!G.dlgOpen) return;
+    if (G.dlgQueue && G.dlgQueue.length) { openDialog(G.dlgQueue.shift()); return; }
+    closeDialog();
+    sync();
+  }
+
+  /* 「跳过」：不只是跳过这一条，是把本关剩下的弹窗全关掉——
+   * 已经决定不看剧情的人，每 30 秒被打断一次比完全不弹更烦。 */
+  function skipDialogs() {
+    G.dlgMuted = true;
+    G.dlgQueue = [];
+    if (G.dlgOpen) closeDialog();
+    sync();
+  }
+
+  /* 把一条该弹的通话塞进队列；弹窗已经开着就排队，等这一条读完 */
+  function queueDialog(beat) {
+    if (G.dlgMuted) return false;
+    if (!G.dlgQueue) G.dlgQueue = [];
+    if (G.dlgOpen) { G.dlgQueue.push(beat); return true; }
+    openDialog(beat);
+    return true;
+  }
+
   function stepDrama(t) {
     var el = G.el, L = G.dramaList;
     if (!el || !L || !L.length) return;
@@ -175,6 +246,9 @@
     while (G.dramaBeat < L.length && t + 1e-6 >= (L[G.dramaBeat].t || 0)) {
       last = L[G.dramaBeat];
       G.dramaBeat++;
+      /* 到期的每一条都要过一遍弹窗判据，不能只看最后一条：
+       * 两条同时到期时，前一条若标了 pop 就被吞掉了。 */
+      if (wantsDialog(last) && (last.t || 0) > 0) queueDialog(last);
     }
     if (!last) return;
     if (el.drama_who) el.drama_who.textContent = last.who || '舰桥';
@@ -186,6 +260,22 @@
       el.drama_line.classList.add('hit');
     }
     if (el.drama_count) el.drama_count.textContent = G.dramaBeat + ' / ' + L.length;
+  }
+
+  /* 开场的对话：玩家第一次按下「开始」时弹，先读台词再走时间 */
+  function openIntroDialog() {
+    if (G.dlgStarted || G.dlgMuted) return false;
+    var L = G.dramaList || [];
+    if (!L.length) return false;
+    var first = L[0];
+    if (!wantsDialog(first) || (first.t || 0) > 0) { G.dlgStarted = true; return false; }
+    G.dlgStarted = true;
+    /* 开场若已有第二条紧接着（t 很小），一起排进队列，读起来像一段对话 */
+    var queued = [];
+    for (var i = 1; i < L.length && (L[i].t || 0) <= 20 && L[i].pop; i++) queued.push(L[i]);
+    if (queued.length) G.dlgQueue = G.dlgQueue.concat(queued);
+    openDialog(first);
+    return true;
   }
 
   /* 停机位是否被占：位上停着飞机、或正有飞机滑进来，编号牌就让位给呼号牌。
@@ -237,6 +327,7 @@
     'task-goal-hint', 'task-teach', 'task-quiz', 'btn-answer', 'task-answer', 'runs-count',
     'brief-tag', 'quiz-col',
     'brief-drama', 'drama-who', 'drama-line', 'drama-count',
+    'dlg-overlay', 'dlg-who', 'dlg-n', 'dlg-line', 'btn-dlg-next', 'btn-dlg-skip',
     'squad-overlay', 'squad-list', 'squad-note', 'btn-squad-start',
     'runs-list', 'runs-empty', 'btn-runs-clear', 'tel-launched', 'tel-ready', 'tel-deck',
     'tel-time', 'tel-incidents', 'tel-servicing', 'deck-state', 'instr-bars', 'instr-cap',
@@ -913,6 +1004,13 @@
     if (G.rcv) G.rcv.addEventListener('click', onRadarClick);
 
     document.addEventListener('keydown', onKey);
+
+    /* 通话弹窗：两个按钮，语义分工要清楚——
+     * 「收到」是继续（队列里还有下一条就接着弹），
+     * 「跳过」是本关剩下的都不弹了（播报照旧，只是不再打断）。
+     * 只留「收到」会让人每次都得读；只留「跳过」又会被当成关闭窗口用。 */
+    if (el.btn_dlg_next) el.btn_dlg_next.addEventListener('click', function () { advanceDialog(); });
+    if (el.btn_dlg_skip) el.btn_dlg_skip.addEventListener('click', function () { skipDialogs(); });
     root.addEventListener('resize', doResize);
 
     el.alarm_list.addEventListener('click', function (ev) {
@@ -1165,7 +1263,10 @@
       G.el.hud_fps.textContent = G.state.fps + ' fps';
     }
 
-    if (G.state.running && !G.state.ended) {
+    /* 弹窗开着就不走时间：读台词、想下一步都不该算在任务秒数里。
+     * 冻结放在这里而不是把 running 置假，是为了「收到」之后能原地接着跑，
+     * 不用玩家再按一次开始。 */
+    if (G.state.running && !G.state.ended && !G.dlgOpen) {
       G.acc += real * G.state.scale;
       var guard = 0;
       while (G.acc >= 1 / 30 && guard++ < 12) {
@@ -1185,6 +1286,9 @@
 
   function toggleRun() {
     if (G.state.ended) return;
+    /* 第一次按下「开始」，先把开场那句念完：弹窗自己会冻住时间，
+     * 所以这里照常把 running 打开，玩家点「收到」之后时间才开始走。 */
+    if (!G.state.running) openIntroDialog();
     G.state.running = !G.state.running;
     G.el.btn_run.textContent = G.state.running ? '暂停' : '开始';
     G.el.btn_run.classList.toggle('on', G.state.running);
@@ -1782,6 +1886,11 @@
         ? '只放飞 ' + snap.launched + '/' + snap.launchGoal + '、回收 ' + snap.recovered + '/' + snap.recoverGoal
         : recover ? '仍有飞机在空中' : '未能在时限内放飞');
       }
+    } else if (G.dlgOpen) {
+      /* 弹窗冻住时间，横幅必须跟着说一句——否则玩家会以为游戏卡死了：
+       * 时间不走、按空格也只推进台词，看起来像「按了没反应」。 */
+      cls += ' warn';
+      msg = '舰桥通话 · 点「收到」继续';
     } else if (!G.state.running) {
       if (snap.t === 0) msg = '点「开始」或按空格 → 然后先选一架飞机';
       else { cls += ' warn'; msg = '已暂停 · 空格继续'; }
@@ -3080,6 +3189,21 @@
 
   function onKey(e) {
     var k = e.key;
+    /* 弹窗开着时，空格 / 回车是「收到」，Esc 是「跳过」——
+     * 这三个键在别处各有主（空格暂停、回车拦截），必须先让给弹窗，
+     * 否则读台词时按空格会把任务暂停掉，看起来像没反应。 */
+    if (G.dlgOpen) {
+      if (k === ' ' || k === 'Spacebar' || k === 'Enter') {
+        e.preventDefault();
+        advanceDialog();
+        return;
+      }
+      if (k === 'Escape') {
+        e.preventDefault();
+        skipDialogs();
+        return;
+      }
+    }
     if (k === ' ' || k === 'Spacebar') {
       e.preventDefault();
       if (!G.el.overlay.hidden) return;
@@ -5447,6 +5571,10 @@
     dispatch: tryDispatch,
     setLevel: setLevel,
     finish: finish,
+    /* 通话弹窗的两种走向也露给自检：无头环境里没人去点那两个按钮，
+     * 而「收到 / 跳过」正是这条链上最容易接错的地方。 */
+    dialogNext: advanceDialog,
+    dialogSkip: skipDialogs,
     /* 演示态也走自检：无头环境里没人会去点 #c08demo，
      * 而演示态是全项目最容易「自己在说谎」的一段（曾经日志写第二批已到、
      * 屏上却写着空域无目标）。 */

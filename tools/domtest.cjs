@@ -163,8 +163,13 @@ $('btn-help').fire('click');
 ck('帮助打开', $('help').hidden === false);
 $('btn-help-close').fire('click');
 ck('帮助关闭', $('help').hidden === true);
+/* 空格 / 回车在弹窗开着时是「收到」，所以先把可能还挂着的弹窗收掉，
+ * 否则这一按会被弹窗吃掉，测的就不是开始键了。 */
+if (APP.G.dlgOpen) APP.dialogSkip();
 doc.fire('keydown', { key: ' ', preventDefault() {} });
 ck('空格开始', APP.state.running === true);
+/* 开始会带出开场对话，同样先跳过再验暂停 */
+if (APP.G.dlgOpen) APP.dialogSkip();
 doc.fire('keydown', { key: ' ', preventDefault() {} });
 ck('空格暂停', APP.state.running === false);
 
@@ -215,6 +220,37 @@ ck('通话带高亮类', $('drama-line').className.indexOf('hit') >= 0);
 APP.setLevel('c01');
 ck('换关重置通话', $('drama-count').textContent === '1 / 4' &&
   $('drama-line').textContent.indexOf('天刚亮') >= 0);
+
+/* ------------------------------------------------------------ 通话弹窗 */
+/* 弹窗不是「又一种日志」：它要停住时间、要人点一下、还要能一次跳过本关剩下的。
+ * 三条都得测，否则很容易做成一个盖在甲板图上、点掉就忘的装饰。 */
+APP.setLevel('c01');
+ck('开局不弹窗', $('dlg-overlay').hidden === true && APP.G.dlgOpen !== true);
+APP.toggleRun();
+ck('开始即弹开场', $('dlg-overlay').hidden === false && APP.G.dlgOpen === true);
+ck('弹窗说话人', $('dlg-who').textContent === '塔台');
+ck('弹窗台词', $('dlg-line').textContent.indexOf('天刚亮') >= 0);
+APP.dialogNext();
+ck('收到后接第二条', $('dlg-overlay').hidden === false &&
+  $('dlg-line').textContent.indexOf('一号位') >= 0);
+APP.dialogNext();
+ck('读完即收', $('dlg-overlay').hidden === true && APP.G.dlgOpen === false);
+/* 标了 pop 的那条到点会自动弹出来（C01 是第 14 秒那条，上面已经读过；
+ * 这里换 C03 第 70 秒那条验「中途打断」）。 */
+APP.setLevel('c03');
+APP.toggleRun();
+APP.dialogNext();
+ck('C03 开场读完', $('dlg-overlay').hidden === true);
+step(75);
+ck('中途剧情弹窗', $('dlg-overlay').hidden === false && APP.G.dlgOpen === true);
+ck('弹窗计数', /^\d+ \/ 4$/.test($('dlg-n').textContent));
+APP.dialogSkip();
+ck('跳过关掉弹窗', $('dlg-overlay').hidden === true && APP.G.dlgOpen === false);
+ck('跳过之后不再弹', APP.G.dlgMuted === true);
+step(60);
+ck('跳过后仍有播报', $('drama-line').textContent.length > 0);
+APP.setLevel('c03');
+ck('换关重新允许弹窗', APP.G.dlgMuted === false && $('dlg-overlay').hidden === true);
 
 /* ------------------------------------------------------------ 第二关：回收窗口 */
 doc.fire('keydown', { key: 'Escape', preventDefault() {} });
@@ -386,6 +422,8 @@ v2.ord = 2;
 v2.state = 'ready';
 APP.order('C3');
 APP.toggleRun();
+/* 开始会带出开场通话，横幅这时写的是「舰桥通话」；本段验的是压带提示，先把弹窗收掉 */
+if (APP.G.dlgOpen) APP.dialogSkip();
 ck('已就位弹射位 3', waitFor(v2, 'atCat', 70) >= 0);
 APP.sync();
 ck('遥测记下压着舰带', APP.G.world.snapshot().catOnDeck !== null);
