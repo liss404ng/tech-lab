@@ -68,6 +68,31 @@
     };
   }
 
+  /* 非空情关的「空域里没有敌人」配置：扇区、环数照旧，waves 恒空、
+   * 无中继、容许突防 0。每次调用都给新对象——幕与幕之间不能共用
+   * 同一份 inbound/damage，否则上一幕的敌机会漂进下一幕的雷达。 */
+  function emptyRadar() {
+    return {
+      sectors: 4,
+      rings: 3,
+      bandTime: 20,
+      engageTime: 6,
+      sectorTime: 8,
+      pHit: 0.8,
+      engageAdvance: 0.45,
+      maxLeak: 0,
+      relay: null,
+      waves: [],
+      inbound: [],
+      damage: [],
+      kills: 0,
+      misses: 0,
+      leaked: 0,
+      spawned: 0,
+      seq: 0
+    };
+  }
+
   /* 点到线段距离：用于判断飞机是否压在斜角甲板着舰区上 */
   function segDist(px0, pz0, ax, az, bx, bz) {
     var vx = bx - ax, vz = bz - az;
@@ -401,26 +426,8 @@
      * 这样雷达的几何换算（friendPolar/airPolar）、读数汇总（airStatus）
      * 和画布绘制就不需要为「有没有 air」各写一套分支；
      * 界面上只差一句显示/隐藏，而那一句现在是恒显示。
-     * 注意：判胜负仍然只看 this.air——九关的题眼不能被雷达顺手带进来。 */
-    this.radar = this.air || {
-      sectors: 4,
-      rings: 3,
-      bandTime: 20,
-      engageTime: 6,
-      sectorTime: 8,
-      pHit: 0.8,
-      engageAdvance: 0.45,
-      maxLeak: 0,
-      relay: null,
-      waves: [],
-      inbound: [],
-      damage: [],
-      kills: 0,
-      misses: 0,
-      leaked: 0,
-      spawned: 0,
-      seq: 0
-    };
+     * 注意：判胜负仍然只看 this.air——十一关的题眼不能被雷达顺手带进来。 */
+    this.radar = this.air || emptyRadar();
 
     /* 自由战役：没有剧本，敌机自己一波一波来。
      * 状态只记「到第几波了、下一波什么时候」，波次本体还是往
@@ -721,6 +728,11 @@
       spawned: 0,
       seq: 0
     } : null;
+    /* 雷达必须跟着这一幕的空域走。reset() 里虽然也设过一次，但那是
+     * enterPhase(0) 之前的旧值；幕切换时 air 被整份重建，不在这里重挂
+     * radar 的话它会一直停在开局那具空配置上——C10 幕 5 于是「只放不拦
+     * 也判胜」：漏网数永远读 0。 */
+    this.radar = this.air || emptyRadar();
     this.rnd = ar ? makeRng(ar.seed == null ? 20260101 : ar.seed) : null;
     this.guardUp = 0;
     this.wireTimer = 0;
@@ -1542,9 +1554,9 @@
   };
 
   /* 空情汇总：雷达屏、遥测、判胜负都读这一份，不各算各的。
-     读的是 this.radar 而不是 this.air —— 九关里只有 C08 有真实空域，
-     其余关的雷达也要能报「友机几架、敌机 0、威胁低」，所以这里不能因为
-     没有 air 就返回 null（那会让底栏永远空白）。判胜负另走 air 分支。 */
+     读的是 this.radar，而 radar 在每一幕都由 this.air 重建（C08/C11 有真实
+     空域，其余关是空配置）。这样「有没有 air」只影响内容，不影响读数形状，
+     底栏雷达也不会因为非空情关而空白。 */
   World.prototype.airStatus = function () {
     var A = this.radar;
     if (!A) return null;
@@ -1949,7 +1961,7 @@
 
   World.prototype.canApproach = function (ac) {
     /* 放行模式：只要这一关有着舰几何（landing + pattern + LZ），
-     * 就允许接机——不再拿 mode 卡。九关现在都有这套几何：
+     * 就允许接机——不再拿 mode 卡。十一关现在都有这套几何：
      * 前七关原本是「放出去就不回来了」，加了返航之后它们也得能把人接下来，
      * 否则点了「返航」只是把飞机从画面外挪到等待航线，然后卡在那里。
      * 纯空战关（C08）甲板上没有 holding 机，这条放行对它没有影响。 */
@@ -2450,7 +2462,7 @@
         /* 落点：有着舰区节点就落上去；没有（老数据）才退到滑行道。
          * 原先这里按 isRecoveryMission() 在 'LZ' 和 'TD' 之间选，
          * 而 'TD' 这个节点在整个项目里从来没被定义过——落在它上面的分支
-         * 等于直接走 'B3' 兜底。现在返航是九关通用的，落点只看节点在不在。 */
+         * 等于直接走 'B3' 兜底。现在返航是十一关通用的，落点只看节点在不在。 */
         var lzId = this.byId.LZ ? 'LZ' : 'B3';
         ac.node = lzId;
         if (this.byId[ac.node]) this.byId[ac.node].occ = ac.id;

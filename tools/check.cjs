@@ -2043,10 +2043,10 @@ check('雷达与日志各自独立', /id="radar"/.test(html) && /class="log-wrap
   html.indexOf('class="log-wrap"') < html.indexOf('id="radar"'));
 check('雷达ccanvas', /id="radar-cv"/.test(html) && /<canvas id="radar-cv"/.test(html));
 check('雷达默认隐藏', /id="radar"[^>]*hidden/.test(html));
-/* 雷达九关常驻：空情关看敌人，其余关看「甲板外面还有几架、在哪个方位」。
+/* 雷达十一关常驻：空情关看敌人，其余关看「甲板外面还有几架、在哪个方位」。
    断言的是 app.js 里那两处赋值都写死 false（setLevel 与 resetWorld 各一处），
    而不是按 air 分支——那正是改造之前的行为。 */
-check('雷达九关常驻', (appjs.match(/el\.radar\.hidden\s*=\s*false/g) || []).length === 2 &&
+check('雷达十一关常驻', (appjs.match(/el\.radar\.hidden\s*=\s*false/g) || []).length === 2 &&
   !/el\.radar\.hidden\s*=\s*!air/.test(appjs));
 /* 日志不能因为雷达被牺牲：复盘是教学环节，它现在浮在画布上，仍然在。 */
 check('雷达与日志并', /\.log-wrap\s*\{[^}]*flex\s*:\s*1 1 auto/.test(css) &&
@@ -2348,6 +2348,7 @@ check('第十关在第九关之֮', html.indexOf('src="data/level10.js"') >
   html.indexOf('src="data/level9.js"'));
 check('下拉有第十关', /<option value="c10"/.test(html));
 check('第十关深', /#c10demo/.test(appjs) && /'c10'/.test(appjs));
+check('第十一关演示锚点存在', /#c11demo/.test(appjs) && /'c11'/.test(appjs));
 check('第十ʮiid', L10 && L10.id === 'c10' && L10.no === 'C10');
 check('第十关名', L10 && L10.name === '毕业考');
 check('第十关五', L10 && L10.phases && L10.phases.length === 5);
@@ -2465,6 +2466,13 @@ check('C10 第四幕窗440 秒前不放', (() => {
 check('C10 第四幕自动通关', runToPhase(wC10, 4, 200000) && wC10.phaseIdx === 4 && wC10.launched >= 6);
 check('C10 第五幕投影空', wC10.level.mode === 'air' && wC10.air !== null && wC10.level.launchGoal === 8);
 check('C10 第五幕自动通关（毕业）', runToPhase(wC10, 5, 400000));
+check('C10 幕 5 雷达与空域同源', wC10.air !== null && wC10.radar === wC10.air &&
+  wC10.radar.maxLeak === 2);
+check('非空情关雷达仍是空配置', (() => {
+  const w = new K.World(L2);
+  return w.air === null && w.radar && w.radar.waves.length === 0 &&
+    w.radar.inbound.length === 0 && w.radar.maxLeak === 0;
+})());
 check('C10 全关判胜', wC10.over === true && wC10.won === true);
 check('C10 架次账最88/6', wC10.launched === 8 && wC10.recovered === 6);
 check('C10 全天时长在记', wC10.wallT > 300 && wC10.wallT < 900);

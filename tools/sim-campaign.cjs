@@ -33,7 +33,10 @@ function runFor(squadIdx, seed) {
     for (const a of w.aircraft) {
       if (a.state === 'hangar') { w.callElevator(a); continue; }
       if (a.state === 'elevating') continue;
-      if (a.folded && (a.state === 'parked' || a.state === 'ready' || a.state === 'atCat')) {
+      /* 折叠翼只有到弹射位才展开：order() 的滑行门要求「先折再滑行」
+       * （carrier.js 里 folding 机型伸着翼展不给走路）。在停机位先展开
+       * 再叫它去加油/上弹，会被这道门一直挡住——哨兵 ew08 就这么卡死。 */
+      if (a.folded && a.state === 'atCat') {
         w.setFold(a, false);
         continue;
       }
@@ -50,17 +53,23 @@ function runFor(squadIdx, seed) {
       }
       if (a.state === 'atCat' && w.canLaunch(a).ok) w.launch(a);
       if (a.state === 'holding' && w.canApproach(a).ok) w.approach(a);
-      if (a.state === 'landed') { ['P1', 'P2', 'P3', 'P4', 'P5', 'E'].some(s => w.order(a, s).ok); continue; }
+      if (a.state === 'landed') {
+        /* 落舰后先折翼，再去停机位：P1-P5 也要过 same gate。 */
+        if (a.spec && a.spec.fold && !a.folded) { w.setFold(a, true); continue; }
+        ['P1', 'P2', 'P3', 'P4', 'P5', 'E'].some(s => w.order(a, s).ok);
+        continue;
+      }
       if (a.state === 'airborne' && !a.job) {
         /* 预警机尽量留空：它一落地，全队只看得见内两环，也拦不了跨扇区。
            另外，正在咬目标的飞机不能收——中途落地，那一发就算丢了（内核记 miss）。 */
+        const isRelay = !!(a.spec && a.spec.relay);
         const firing = w.air.inbound.some(e => e.by === a.id);
-        const back = firing ? false : (a.relay ? a.fuel < 20 : (a.ord <= 0 || a.fuel < 60));
+        const back = firing ? false : (isRelay ? a.fuel < 20 : (a.ord <= 0 || a.fuel < 60));
         if (back) { w.recall(a); continue; }
         const foes = w.air.inbound.filter(e => e.state === 'inbound' && !e.by && w.seen(e));
         const same = foes.filter(e => e.sector === a.sector);
         const pick = same[0] || foes[0];
-        if (pick && !a.relay && a.ord > 0) w.intercept(a.id, pick.id);
+        if (pick && !isRelay && a.ord > 0) w.intercept(a.id, pick.id);
       }
     }
     if (!w.wireReady && w.wireTimer <= 0) w.resetWire();

@@ -8,8 +8,8 @@
   /* 版本号：全程序唯一来源。
    * 顶栏角标、帮助弹窗脚注、页面标题三处都读这两个常量，
    * 发新版本只改这里，不要去 HTML 和 CSS 里找第二份。 */
-  var VERSION = '1.0';
-  var BUILD = '2026-12-07';
+  var VERSION = '1.1';
+  var BUILD = '2026-12-09';
 
   /* 油耗系数只在 js/carrier.js 里定义一份（FUEL_PHASE 那组常量）。
    * 界面要画返航油量刻度、要算「还能撑几秒」，都用内核露出来的这一份——
@@ -65,7 +65,7 @@
    * 所以它同时拥有出动与回收两套控件，只是按选中飞机的状态切换。 */
   function isMixed() { return G.level && G.level.mode === 'mixed'; }
   function isRecov() { return G.level && (G.level.mode === 'recover' || G.level.mode === 'mixed'); }
-  /* 有着舰几何 = 收得回飞机。九关现在都有（返航九关通用），
+  /* 有着舰几何 = 收得回飞机。十一关现在都有（返航十一关通用），
    * 但界面上的判断一律走这个函数，而不是散落各处写 G.level.landing。 */
   function hasGear() { return !!(G.level && G.level.landing && G.level.pattern); }
   /* 夜间关：灯光是进场的前置条件。这个判断只在 C04 为真，前三关整段短路。 */
@@ -359,7 +359,7 @@
     if (G.el.brand_ver) G.el.brand_ver.textContent = 'v' + VERSION;
     if (G.el.help_ver) {
       G.el.help_ver.textContent = 'CV-08 飞行甲板 v' + VERSION +
-        ' · 十关 · ' + BUILD + ' · 单文件静态版';
+        ' · 十一关 · ' + BUILD + ' · 单文件静态版';
     }
 
     /* 十一关的关卡数据在这里一次挂好：切关只是换引用，不重新解析脚本 */
@@ -1149,7 +1149,7 @@
     el.strip_recover.hidden = !(recover || mixed);
     /* 图例里的「挂弹位」跟着机种改口：本关有电子战机时它是「整备位」 */
     if (el.strip_arm_txt) el.strip_arm_txt.textContent = hasServiceNode() ? '整备 / 挂弹位' : '挂弹位';
-    /* 拦阻索读数：只要这一关收得回飞机就要看得见。返航九关通用之后，
+    /* 拦阻索读数：只要这一关收得回飞机就要看得见。返航十一关通用之后，
      * 任何一关都可能接一架回来，而接完一架拦阻索就被拉出去了——
      * 那行字是玩家唯一能看出「为什么接不了下一架」的地方。
      * （回收图例仍只给回收/交替关：它讲的是「空中待机梯队」，
@@ -1160,7 +1160,7 @@
     el.fire_bar.hidden = !fire;
     /* 空情关才把雷达从底栏里亮出来。其余关它整个 hidden，
     连布局都不参与——底栏宽度有限，多一块不用的面板就是多挤一行日志。 */
-    /* 雷达九关常驻。底栏现在只剩它这一块：空情关看敌人，
+    /* 雷达十一关常驻。底栏现在只剩它这一块：空情关看敌人，
      * 其余关看「甲板外面还有几架、在哪个方位」。
      * 藏起来会让底栏整条消失（#dock 的 :not(:has()) 规则），
      * 画布白白矮一截，而雷达本身对每一关都有话可说。 */
@@ -2539,7 +2539,7 @@
         setHidden(el[k], true);
       });
     } else if (hasGear()) {
-      /* 出动关里叫回来的飞机。返航是九关通用的，C01/C06/C05/C07/C08 这些
+      /* 出动关里叫回来的飞机。返航是十一关通用的，C01/C06/C05/C07/C08 这些
        * 关卡的模式不是 recover/mixed，原先整段落进下面的 else，把进场、
        * 复飞、重设拦阻索一起藏了——飞机停在等待航线上，界面上没有任何
        * 一个按钮能让它下来。
@@ -3424,7 +3424,7 @@
     var cv = G.rcv, ctx = G.rctx, el = G.el;
     if (!cv || !ctx) return;
     if (el.radar && el.radar.hidden) return;
-    /* 雷达九关常驻：原先这里还有一句「没有 air 就直接返回」，
+    /* 雷达十一关常驻：原先这里还有一句「没有 air 就直接返回」，
      * 非空情关的画布因此永远是空白。现在空的只是敌机那一层——
      * 扇区、环、方位、己方目标都由 world.radar 那份配置兜着。 */
     if (!G.world || !G.world.radar) return;
@@ -3764,7 +3764,7 @@
         ? (A.sectors + ' 扇区 × ' + A.rings + ' 环')
         : (A.sectors + ' 扇区 · 无空情');
     }
-    /* 表头名字也跟着改口：九关共用同一块屏，但「空情显示器」这个名字
+    /* 表头名字也跟着改口：十一关共用同一块屏，但「空情显示器」这个名字
      * 在有敌人的那一关才成立。其余关它画的是自己甲板以外的那几架，
      * 叫「甲板雷达」才是实话——第一眼看错名字，后面六格读数就都会读歪。 */
     if (el.radar_name) el.radar_name.textContent = w.air ? '空情显示器' : '甲板雷达';
@@ -4230,7 +4230,7 @@
   /* 空中待机区：待机梯队与进近航线的海面示意 */
   function drawHoldingArea() {
     var L = G.level.pattern;
-    /* 只要这一关有着舰几何就画：返航九关通用之后，任何一关都可能有人
+    /* 只要这一关有着舰几何就画：返航十一关通用之后，任何一关都可能有人
      * 在等待航线里，进近航线也就不再是「回收关专属」的东西。 */
     if (!L || !G.level.landing) return;
     var ctx = G.ctx;
@@ -4308,7 +4308,7 @@
       }
 
       /* 着舰区是否被占：用琥珀/红色边线提示。
-       * 现在九关都有着舰几何，所以不再按 isRecov() 收，只看「带上有没人」。 */
+       * 现在十一关都有着舰几何，所以不再按 isRecov() 收，只看「带上有没人」。 */
       var blocked = G.world.landingBlockedBy(null);
       if (blocked) {
         ctx.strokeStyle = 'rgba(201,84,63,.85)';
