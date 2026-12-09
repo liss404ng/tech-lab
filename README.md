@@ -1006,7 +1006,7 @@ for (let i = 0; i < 3000; i++) {
 
 ```bash
 node tools/check.cjs     # 785 passed, 0 failed
-node tools/domtest.cjs   # 515 passed, 0 failed
+node tools/domtest.cjs   # 519 passed, 0 failed
 node tools/probe-c02.cjs # 回收关自动通关（约 108 s，4 架，0 事故）
 node tools/probe-c03-strategy.cjs # 先放/先收都输、交替才赢
 node tools/probe-c03-window.cjs   # 时限窗口扫描
@@ -1118,7 +1118,7 @@ var BUILD = '2026-12-09';
 
 ```bash
 node tools/check.cjs       # 785 passed, 0 failed
-node tools/domtest.cjs     # 515 passed, 0 failed
+node tools/domtest.cjs     # 519 passed, 0 failed
 cd course && node tools/check.cjs   # 64 passed, 0 failed
 cd course && node tools/domtest.cjs # 67 passed, 0 failed
 ```

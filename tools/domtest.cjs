@@ -1545,7 +1545,23 @@ ck('战役关突防不封死弹射器', (() => {
   return blockedNow === 0 && w.air.leaked === 1;
 })());
 
-/* ------------------------------------------------------------ 结果 */
+/* 演示锚点 #c11demo：无头环境里没人会去改 hash，这里直接跑 APP.demo()。
+   它必须真的把战斗机放上天、把预警机送上去亮中继，并且屏上还有活目标——
+   否则截图里只剩一块空雷达，锚点就是在骗人。 */
+APP.setLevel('c11');
+APP.demo();
+ck('C11 演示态有战斗机与预警机在空中', (() => {
+  const air = APP.G.world.airFriendlies();
+  const relay = APP.G.world.aircraft.filter(a => a.spec && a.spec.relay)[0];
+  return air.length >= 2 && relay && relay.state === 'airborne';
+})());
+ck('C11 演示态中继读数变绿', $('radar-relay').classList.contains('on') &&
+  $('radar-relay').textContent.indexOf('中继 ·') === 0);
+ck('C11 演示态雷达上有目标被咬住', APP.G.world.airStatus().engaged >= 1);
+ck('C11 演示态日志不说谎', (() => {
+  const m = /演示态：(\d+) 架在空中/.exec($('log-list').textContent);
+  return !!m && Number(m[1]) === APP.G.world.airFriendlies().length;
+})());
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 if (fail) {
   fails.forEach(f => console.log('  FAIL ' + f));
